@@ -8,22 +8,21 @@ shutil.copy2(SETTINGS, "{}.bak.{}".format(SETTINGS, ts))
 print("📦 Backup: {}.bak.{}".format(SETTINGS, ts))
 
 niches = s.setdefault("NICHES", {})
-
-niches["movieclips"] = {
-    "label":             "Movie Clips",
+niches["thecosmos"] = {
+    "label":             "The Cosmos",
     "publisher":         "buffer",
     "platform":          "facebook",
-    "buffer_api_key":    "dm4WswE8Clc1_7iMW4rkm3CEWOwYqlaK7k3QBIr9RxR",
-    "buffer_channel_id": "6b0aa6848541f09ecbd12816",
+    "buffer_api_key":    "T4AcVVtXff3eF30SRgjyRj8GdMgrH7_t3FXaUZXLCpy",
+    "buffer_channel_id": "6b0b0cbe8541f09ecbd6149a",
     "channel_link":      "",
     "email":             "",
 }
 
 groups = s.setdefault("NICHE_GROUPS", {})
-groups["movieclips"] = ["movieclips"]
+groups["thecosmos"] = ["thecosmos"]
 
 json.dump(s, open(SETTINGS, "w", encoding="utf-8"), indent=2, ensure_ascii=False)
 
-print("✅ Added movieclips to staging-service/settings.json")
-print("   Channel ID: 6b0aa6848541f09ecbd12816")
+print("✅ Added thecosmos to staging-service/settings.json")
+print("   Channel ID: 6b0b0cbe8541f09ecbd6149a")
 print("   Total NICHES: {}".format(len(niches)))
