@@ -635,6 +635,15 @@
       "buffer_channel_id": "6b0bd88a8541f09ecbe1025d",
       "channel_link": "",
       "email": ""
+    },
+    "sweetstory": {
+      "label": "Sweet Story",
+      "publisher": "buffer",
+      "platform": "facebook",
+      "buffer_api_key": "T4AcVVtXff3eF30SRgjyRj8GdMgrH7_t3FXaUZXLCpy",
+      "buffer_channel_id": "6b0bb9a18541f09ecbdfb0da",
+      "channel_link": "",
+      "email": ""
     }
   },
   "NEON_DATABASE_URL": "postgresql://neondb_owner:npg_tz5RNSrwo4cC@ep-curly-wildflower-b4gd5p85-pooler.c-6.us-east-2.aws.neon.tech/neondb?sslmode=require&channel_binding=require",
@@ -739,6 +748,9 @@
     ],
     "cartoonsnetwork": [
       "cartoonsnetwork"
+    ],
+    "sweetstory": [
+      "sweetstory"
     ]
   }
 }
