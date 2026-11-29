@@ -644,6 +644,15 @@
       "buffer_channel_id": "6b0bb9a18541f09ecbdfb0da",
       "channel_link": "",
       "email": ""
+    },
+    "kovaai": {
+      "label": "Kova AI",
+      "publisher": "buffer",
+      "platform": "facebook",
+      "buffer_api_key": "o9sCfhF2wh5nEH5Om9w3l4qJ8wzLmNqrF8lqpvaQ4p5",
+      "buffer_channel_id": "6b0c0a418541f09ecbe2fd48",
+      "channel_link": "",
+      "email": ""
     }
   },
   "NEON_DATABASE_URL": "postgresql://neondb_owner:npg_tz5RNSrwo4cC@ep-curly-wildflower-b4gd5p85-pooler.c-6.us-east-2.aws.neon.tech/neondb?sslmode=require&channel_binding=require",
@@ -751,6 +760,9 @@
     ],
     "sweetstory": [
       "sweetstory"
+    ],
+    "kovaai": [
+      "kovaai"
     ]
   }
 }
