@@ -8,22 +8,20 @@ shutil.copy2(SETTINGS, "{}.bak.{}".format(SETTINGS, ts))
 print("📦 Backup: {}.bak.{}".format(SETTINGS, ts))
 
 niches = s.setdefault("NICHES", {})
-
-niches["oldschooltoons"] = {
-    "label":             "Old School Toons",
+niches["oriongaming"] = {
+    "label":             "Orion Gaming",
     "publisher":         "buffer",
     "platform":          "facebook",
-    "buffer_api_key":    "UyN3GLhCfm4a3_SJOUFRI_qRhkAU_576LizEd1SIreM",
-    "buffer_channel_id": "6b0d6a158541f09ecbf539ec",
+    "buffer_api_key":    "_C6QxmFBhkv6rRv19m7MNc87YBjsxglbos0tEsEYqsw",
+    "buffer_channel_id": "6b0deace8541f09ecbfd05db",
     "channel_link":      "",
     "email":             "",
 }
 
 groups = s.setdefault("NICHE_GROUPS", {})
-groups["oldschooltoons"] = ["oldschooltoons"]
+groups["oriongaming"] = ["oriongaming"]
 
 json.dump(s, open(SETTINGS, "w", encoding="utf-8"), indent=2, ensure_ascii=False)
-
-print("✅ Added oldschooltoons to staging-service/settings.json")
-print("   Channel ID: 6b0d6a158541f09ecbf539ec")
+print("✅ Added oriongaming to staging-service/settings.json")
+print("   Channel ID: 6b0deace8541f09ecbfd05db")
 print("   Total NICHES: {}".format(len(niches)))

@@ -671,6 +671,15 @@
       "buffer_channel_id": "6b0d6a158541f09ecbf539ec",
       "channel_link": "",
       "email": ""
+    },
+    "oriongaming": {
+      "label": "Orion Gaming",
+      "publisher": "buffer",
+      "platform": "facebook",
+      "buffer_api_key": "_C6QxmFBhkv6rRv19m7MNc87YBjsxglbos0tEsEYqsw",
+      "buffer_channel_id": "6b0deace8541f09ecbfd05db",
+      "channel_link": "",
+      "email": ""
     }
   },
   "NEON_DATABASE_URL": "postgresql://neondb_owner:npg_tz5RNSrwo4cC@ep-curly-wildflower-b4gd5p85-pooler.c-6.us-east-2.aws.neon.tech/neondb?sslmode=require&channel_binding=require",
@@ -787,6 +796,9 @@
     ],
     "oldschooltoons": [
       "oldschooltoons"
+    ],
+    "oriongaming": [
+      "oriongaming"
     ]
   }
 }
