@@ -662,6 +662,15 @@
       "buffer_channel_id": "6b0d15218541f09ecbf1b9a6",
       "channel_link": "",
       "email": ""
+    },
+    "oldschooltoons": {
+      "label": "Old School Toons",
+      "publisher": "buffer",
+      "platform": "facebook",
+      "buffer_api_key": "UyN3GLhCfm4a3_SJOUFRI_qRhkAU_576LizEd1SIreM",
+      "buffer_channel_id": "6b0d6a158541f09ecbf539ec",
+      "channel_link": "",
+      "email": ""
     }
   },
   "NEON_DATABASE_URL": "postgresql://neondb_owner:npg_tz5RNSrwo4cC@ep-curly-wildflower-b4gd5p85-pooler.c-6.us-east-2.aws.neon.tech/neondb?sslmode=require&channel_binding=require",
@@ -775,6 +784,9 @@
     ],
     "bassvoltage": [
       "bassvoltage"
+    ],
+    "oldschooltoons": [
+      "oldschooltoons"
     ]
   }
 }
