@@ -698,6 +698,33 @@
       "buffer_channel_id": "6b0e85928541f09ecb0601c8",
       "channel_link": "",
       "email": ""
+    },
+    "melodyrecall": {
+      "label": "Melody Recall",
+      "publisher": "buffer",
+      "platform": "facebook",
+      "buffer_api_key": "GV1AexgjElsRFApBLxa-d9EkB3A7Wk3ltoY7tDBAU8M",
+      "buffer_channel_id": "6b0ea7e48541f09ecb074c84",
+      "channel_link": "",
+      "email": ""
+    },
+    "whocares": {
+      "label": "Who Cares?",
+      "publisher": "buffer",
+      "platform": "facebook",
+      "buffer_api_key": "GV1AexgjElsRFApBLxa-d9EkB3A7Wk3ltoY7tDBAU8M",
+      "buffer_channel_id": "6b0ec5c78541f09ecb08c307",
+      "channel_link": "",
+      "email": ""
+    },
+    "classicscenes": {
+      "label": "Classic Scenes",
+      "publisher": "buffer",
+      "platform": "facebook",
+      "buffer_api_key": "GV1AexgjElsRFApBLxa-d9EkB3A7Wk3ltoY7tDBAU8M",
+      "buffer_channel_id": "6b0ed5e58541f09ecb09a14b",
+      "channel_link": "",
+      "email": ""
     }
   },
   "NEON_DATABASE_URL": "postgresql://neondb_owner:npg_tz5RNSrwo4cC@ep-curly-wildflower-b4gd5p85-pooler.c-6.us-east-2.aws.neon.tech/neondb?sslmode=require&channel_binding=require",
@@ -823,6 +850,15 @@
     ],
     "moviezone": [
       "moviezone"
+    ],
+    "melodyrecall": [
+      "melodyrecall"
+    ],
+    "whocares": [
+      "whocares"
+    ],
+    "classicscenes": [
+      "classicscenes"
     ]
   }
 }
