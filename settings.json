@@ -753,6 +753,16 @@
       "channel_link": "",
       "email": "",
       "title_suffix": ""
+    },
+    "blitzmotivation": {
+      "label": "Blitz Motivation",
+      "publisher": "buffer",
+      "platform": "youtube",
+      "buffer_api_key": "qmzGXNf2STbQde-o6hgcLGh8yT-cQPeY71CdETXzsjK",
+      "buffer_channel_id": "6b132cee8541f09ecb4a25dd",
+      "channel_link": "",
+      "email": "",
+      "title_suffix": ""
     }
   },
   "NEON_DATABASE_URL": "postgresql://neondb_owner:npg_tz5RNSrwo4cC@ep-curly-wildflower-b4gd5p85-pooler.c-6.us-east-2.aws.neon.tech/neondb?sslmode=require&channel_binding=require",
@@ -896,6 +906,9 @@
     ],
     "visionmindset": [
       "visionmindset"
+    ],
+    "blitzmotivation": [
+      "blitzmotivation"
     ]
   }
 }
