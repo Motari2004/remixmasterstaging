@@ -763,6 +763,16 @@
       "channel_link": "",
       "email": "",
       "title_suffix": ""
+    },
+    "taletalker": {
+      "label": "Tale Talker",
+      "publisher": "buffer",
+      "platform": "youtube",
+      "buffer_api_key": "Q1q5Z1h98Hq4SRJnqAMsi0lludoyWfyV1qoRUd73pXG",
+      "buffer_channel_id": "6b1332408541f09ecb4a6015",
+      "channel_link": "",
+      "email": "",
+      "title_suffix": ""
     }
   },
   "NEON_DATABASE_URL": "postgresql://neondb_owner:npg_tz5RNSrwo4cC@ep-curly-wildflower-b4gd5p85-pooler.c-6.us-east-2.aws.neon.tech/neondb?sslmode=require&channel_binding=require",
@@ -909,6 +919,9 @@
     ],
     "blitzmotivation": [
       "blitzmotivation"
+    ],
+    "taletalker": [
+      "taletalker"
     ]
   }
 }
