@@ -743,6 +743,16 @@
       "buffer_channel_id": "6b12d3088541f09ecb43ff75",
       "channel_link": "",
       "email": ""
+    },
+    "visionmindset": {
+      "label": "Vision Mindset",
+      "publisher": "buffer",
+      "platform": "youtube",
+      "buffer_api_key": "qmzGXNf2STbQde-o6hgcLGh8yT-cQPeY71CdETXzsjK",
+      "buffer_channel_id": "6b131ddd8541f09ecb4934fe",
+      "channel_link": "",
+      "email": "",
+      "title_suffix": ""
     }
   },
   "NEON_DATABASE_URL": "postgresql://neondb_owner:npg_tz5RNSrwo4cC@ep-curly-wildflower-b4gd5p85-pooler.c-6.us-east-2.aws.neon.tech/neondb?sslmode=require&channel_binding=require",
@@ -883,6 +893,9 @@
     ],
     "billionaire_code": [
       "billionaire_code"
+    ],
+    "visionmindset": [
+      "visionmindset"
     ]
   }
 }
