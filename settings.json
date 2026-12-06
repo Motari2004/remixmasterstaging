@@ -793,6 +793,16 @@
       "channel_link": "",
       "email": "",
       "title_suffix": ""
+    },
+    "youcanhub": {
+      "label": "YouCanHub",
+      "publisher": "buffer",
+      "platform": "youtube",
+      "buffer_api_key": "F1NWn1NWHUzO6mViMbvRonN9tYqHClN0n8Yc_-Ls1eT",
+      "buffer_channel_id": "6b14fab85ead0a865d2d9b5c",
+      "channel_link": "",
+      "email": "",
+      "title_suffix": ""
     }
   },
   "NEON_DATABASE_URL": "postgresql://neondb_owner:npg_tz5RNSrwo4cC@ep-curly-wildflower-b4gd5p85-pooler.c-6.us-east-2.aws.neon.tech/neondb?sslmode=require&channel_binding=require",
@@ -948,6 +958,9 @@
     ],
     "sailorstory": [
       "sailorstory"
+    ],
+    "youcanhub": [
+      "youcanhub"
     ]
   }
 }
