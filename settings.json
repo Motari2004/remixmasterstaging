@@ -853,6 +853,26 @@
       "channel_link": "",
       "email": "",
       "title_suffix": ""
+    },
+    "soulfire": {
+      "label": "Soul Fire",
+      "publisher": "buffer",
+      "platform": "youtube",
+      "buffer_api_key": "0-_Bi6QpZd6iMpoL3VnaO3vGVKsmKICvKaTX89AufFM",
+      "buffer_channel_id": "6b1688d25ead0a865d42bc67",
+      "channel_link": "",
+      "email": "",
+      "title_suffix": ""
+    },
+    "veltrovibe": {
+      "label": "Veltro Vibe",
+      "publisher": "buffer",
+      "platform": "youtube",
+      "buffer_api_key": "0-_Bi6QpZd6iMpoL3VnaO3vGVKsmKICvKaTX89AufFM",
+      "buffer_channel_id": "6b168ff15ead0a865d42f684",
+      "channel_link": "",
+      "email": "",
+      "title_suffix": ""
     }
   },
   "NEON_DATABASE_URL": "postgresql://neondb_owner:npg_tz5RNSrwo4cC@ep-curly-wildflower-b4gd5p85-pooler.c-6.us-east-2.aws.neon.tech/neondb?sslmode=require&channel_binding=require",
@@ -1026,6 +1046,12 @@
     ],
     "noircut": [
       "noircut"
+    ],
+    "soulfire": [
+      "soulfire"
+    ],
+    "veltrovibe": [
+      "veltrovibe"
     ]
   }
 }
