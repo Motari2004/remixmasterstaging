@@ -833,6 +833,16 @@
       "channel_link": "",
       "email": "",
       "title_suffix": ""
+    },
+    "vawzen": {
+      "label": "Vawzen",
+      "publisher": "buffer",
+      "platform": "youtube",
+      "buffer_api_key": "iAWibXkm1G5KXU2JU7Tl82_QP80XqVy43RCioeEbiB_",
+      "buffer_channel_id": "6b166d7c5ead0a865d41a7cb",
+      "channel_link": "",
+      "email": "",
+      "title_suffix": ""
     }
   },
   "NEON_DATABASE_URL": "postgresql://neondb_owner:npg_tz5RNSrwo4cC@ep-curly-wildflower-b4gd5p85-pooler.c-6.us-east-2.aws.neon.tech/neondb?sslmode=require&channel_binding=require",
@@ -1000,6 +1010,9 @@
     ],
     "startupuniverse": [
       "startupuniverse"
+    ],
+    "vawzen": [
+      "vawzen"
     ]
   }
 }
