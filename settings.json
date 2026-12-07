@@ -843,6 +843,16 @@
       "channel_link": "",
       "email": "",
       "title_suffix": ""
+    },
+    "noircut": {
+      "label": "NoirCut",
+      "publisher": "buffer",
+      "platform": "youtube",
+      "buffer_api_key": "0-_Bi6QpZd6iMpoL3VnaO3vGVKsmKICvKaTX89AufFM",
+      "buffer_channel_id": "6b167d4c5ead0a865d423fa7",
+      "channel_link": "",
+      "email": "",
+      "title_suffix": ""
     }
   },
   "NEON_DATABASE_URL": "postgresql://neondb_owner:npg_tz5RNSrwo4cC@ep-curly-wildflower-b4gd5p85-pooler.c-6.us-east-2.aws.neon.tech/neondb?sslmode=require&channel_binding=require",
@@ -1013,6 +1023,9 @@
     ],
     "vawzen": [
       "vawzen"
+    ],
+    "noircut": [
+      "noircut"
     ]
   }
 }
