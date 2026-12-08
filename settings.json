@@ -913,6 +913,16 @@
       "channel_link": "",
       "email": "",
       "title_suffix": ""
+    },
+    "marcusreed": {
+      "label": "Marcus Reed",
+      "publisher": "buffer",
+      "platform": "twitter",
+      "buffer_api_key": "X_EjiYltN0JB2uf6283MhPr-dLGFyc2zG7jS-wu6nhK",
+      "buffer_channel_id": "6b18661c5ead0a865d5fa283",
+      "channel_link": "",
+      "email": "",
+      "title_suffix": ""
     }
   },
   "NEON_DATABASE_URL": "postgresql://neondb_owner:npg_tz5RNSrwo4cC@ep-curly-wildflower-b4gd5p85-pooler.c-6.us-east-2.aws.neon.tech/neondb?sslmode=require&channel_binding=require",
@@ -1104,6 +1114,9 @@
     ],
     "dnsport": [
       "dnsport"
+    ],
+    "marcusreed": [
+      "marcusreed"
     ]
   }
 }
