@@ -923,6 +923,37 @@
       "channel_link": "",
       "email": "",
       "title_suffix": ""
+    },
+    "neoncalder": {
+      "label": "NeonCalder",
+      "publisher": "buffer",
+      "platform": "twitter",
+      "buffer_api_key": "Q1q5Z1h98Hq4SRJnqAMsi0lludoyWfyV1qoRUd73pXG",
+      "buffer_channel_id": "6b195a0c5ead0a865d6d5e52",
+      "channel_link": "",
+      "email": "",
+      "title_suffix": ""
+    },
+    "neocalder_tiktok": {
+      "label": "NeonCalder",
+      "publisher": "buffer",
+      "platform": "tiktok",
+      "buffer_api_key": "MOQfyYnHjuKpvC_QZPzCdwNpnn6Z2pvBTlwiYiuD-XD",
+      "buffer_channel_id": "6b19872b5ead0a865d7020ca",
+      "channel_link": "",
+      "email": "",
+      "title_suffix": "",
+      "max_output_seconds": 55
+    },
+    "lyricalvibes": {
+      "label": "Lyrical Vibes",
+      "publisher": "buffer",
+      "platform": "facebook",
+      "buffer_api_key": "MOQfyYnHjuKpvC_QZPzCdwNpnn6Z2pvBTlwiYiuD-XD",
+      "buffer_channel_id": "6b1d2c9d5ead0a865da7a652",
+      "channel_link": "",
+      "email": "",
+      "title_suffix": ""
     }
   },
   "NEON_DATABASE_URL": "postgresql://neondb_owner:npg_tz5RNSrwo4cC@ep-curly-wildflower-b4gd5p85-pooler.c-6.us-east-2.aws.neon.tech/neondb?sslmode=require&channel_binding=require",
@@ -1117,6 +1148,15 @@
     ],
     "marcusreed": [
       "marcusreed"
+    ],
+    "neoncalder": [
+      "neoncalder"
+    ],
+    "neocalder_tiktok": [
+      "neocalder_tiktok"
+    ],
+    "lyricalvibes": [
+      "lyricalvibes"
     ]
   }
 }
