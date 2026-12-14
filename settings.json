@@ -964,6 +964,46 @@
       "channel_link": "",
       "email": "",
       "title_suffix": ""
+    },
+    "hacker101": {
+      "label": "Hacker101",
+      "publisher": "buffer",
+      "platform": "facebook",
+      "buffer_api_key": "nDqPdD-HA_K_RjHOsdjeetdaEJOKs_pY839DwIXoaUR",
+      "buffer_channel_id": "6b1e8cb3ce80d47a499ba6cd",
+      "channel_link": "",
+      "email": "",
+      "title_suffix": ""
+    },
+    "freethewild": {
+      "label": "FreeTheWild",
+      "publisher": "buffer",
+      "platform": "youtube",
+      "buffer_api_key": "agcRl60Myr_eJ4aDlAuBVWhNyO6DrrGZ3vvfQ4mrF3M",
+      "buffer_channel_id": "6b1e9773ce80d47a499c20cd",
+      "channel_link": "",
+      "email": "",
+      "title_suffix": ""
+    },
+    "timelesstv": {
+      "label": "Timeless TV",
+      "publisher": "buffer",
+      "platform": "youtube",
+      "buffer_api_key": "agcRl60Myr_eJ4aDlAuBVWhNyO6DrrGZ3vvfQ4mrF3M",
+      "buffer_channel_id": "6b1e9fc8ce80d47a499c8f26",
+      "channel_link": "",
+      "email": "",
+      "title_suffix": ""
+    },
+    "fireworkart": {
+      "label": "Firework Art",
+      "publisher": "buffer",
+      "platform": "facebook",
+      "buffer_api_key": "2vTXpLzsaclTV12ffsIXsTnhNDrd7gDVwgsxeuSxZUU",
+      "buffer_channel_id": "6b1fc5e9ce80d47a49adb630",
+      "channel_link": "",
+      "email": "",
+      "title_suffix": ""
     }
   },
   "NEON_DATABASE_URL": "postgresql://neondb_owner:npg_tz5RNSrwo4cC@ep-curly-wildflower-b4gd5p85-pooler.c-6.us-east-2.aws.neon.tech/neondb?sslmode=require&channel_binding=require",
@@ -1170,6 +1210,18 @@
     ],
     "selfgrowth": [
       "selfgrowth"
+    ],
+    "hacker101": [
+      "hacker101"
+    ],
+    "freethewild": [
+      "freethewild"
+    ],
+    "timelesstv": [
+      "timelesstv"
+    ],
+    "fireworkart": [
+      "fireworkart"
     ]
   }
 }
