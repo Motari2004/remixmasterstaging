@@ -1,23 +1,21 @@
 #!/usr/bin/env python3
 """
-patch.py — remove the chart card header from the Pending tab.
+patch.py — Pending tab: relative-time "last snapshot" instead of fixed 1h/2h.
 
 What it changes
 ---------------
-templates/index.html — in loadMonitor(), replaces the monitor-body
-template so it no longer renders:
+templates/index.html — replaces the 3-card summary (now / 1h / 2h) with:
 
-  • the "📈 Total pending — all niches" title row
-  • the "9015 pending now" pill
-  • the min/max/timestamp meta row under the chart
-  • the SVG line chart
+  • Pending now         — live from /api/summary
+  • Last snapshot       — the total saved at the most recent /api/cron/snapshot
+                          run, with a relative time ("run 20 min ago",
+                          "run 1h 5m ago", "run 2d 3h ago")
+  • Drift vs last run   — delta between latest snapshot and previous one
 
-It keeps:
+The monitor-last line gets folded into the "Last snapshot" card so
+there's no duplicated timestamp.
 
-  • the 3 summary cards (Pending now / 1h ago / 2h ago)
-  • the "Latest run: ..." line
-  • the drifts list (before → after with exact times)
-  • the loss events section above
+No backend change.
 
 Usage
 -----
@@ -48,81 +46,86 @@ def fail(m):
 
 
 # ------------------------------------------------------------------
-# Anchors inside the loadMonitor() chart-render block.
-#
-# START = "    // ---- Aggregate trend chart ----"  (or the chart block)
-# END   = "  } catch (e) {"   (the catch at the end of loadMonitor)
-#
-# We replace everything between START and END with a minimal block
-# that only renders the drifts list (or "no points yet" message).
+# Anchors: replace from "// ---- Summary cards ----" to the start of
+# "// ---- Drifts list" (or the chart block, whichever exists).
 # ------------------------------------------------------------------
-START_ANCHOR = "    // ---- Aggregate trend chart ----"
-END_ANCHOR   = "  } catch (e) {"
+START = "    // ---- Summary cards ----"
+END_CANDIDATES = [
+    "    // ---- Drifts list (no chart header) ----",
+    "    // ---- Aggregate trend chart ----",
+    "    // ---- Drift chart ----",
+    "    // ---- Loss events block ----",
+]
 
-# Fallback anchor if the chart block has been renamed
-ALT_START = "    // ---- Drift chart ----"
+NEW_BLOCK = r'''    // ---- Summary cards ----
+    const totalPendingNow = summaryRows.reduce((s, r) => s + (r.pending || 0), 0);
+    const latestPt = pts.length ? pts[pts.length - 1] : null;
+    const prevPt   = pts.length >= 2 ? pts[pts.length - 2] : null;
 
-REPLACEMENT = r'''    // ---- Drifts list (no chart header) ----
-    if (!pts.length) {
-      $("monitor-body").innerHTML =
-        `<div class="empty">No snapshots yet. Click <b>📸 Snapshot now</b> or wait for the hourly cron.</div>`;
-      return;
+    // Relative time helper: "just now", "5 min ago", "1h 5m ago", "2d 3h ago"
+    function relTime(iso) {
+      if (!iso) return "";
+      const ms = Date.now() - new Date(iso).getTime();
+      if (ms < 0) return "in the future";
+      const s = Math.floor(ms / 1000);
+      if (s < 60) return "just now";
+      const m = Math.floor(s / 60);
+      if (m < 60) return `${m} min ago`;
+      const h = Math.floor(m / 60);
+      const rm = m % 60;
+      if (h < 24) return rm ? `${h}h ${rm}m ago` : `${h}h ago`;
+      const d = Math.floor(h / 24);
+      const rh = h % 24;
+      return rh ? `${d}d ${rh}h ago` : `${d}d ago`;
     }
 
-    // Compute drifts between consecutive snapshot runs
-    const drifts = [];
-    for (let i = 1; i < pts.length; i++) {
-      const diff = pts[i].pending - pts[i - 1].pending;
-      if (diff !== 0) {
-        drifts.push({
-          from: pts[i - 1].t,
-          to: pts[i].t,
-          before: pts[i - 1].pending,
-          after: pts[i].pending,
-          diff,
-        });
-      }
+    // Delta between the last two snapshot runs
+    let drift = null;
+    if (latestPt && prevPt) {
+      drift = latestPt.pending - prevPt.pending;
     }
+    const driftColor = drift == null ? "var(--muted)"
+                     : drift > 0 ? "var(--warn-soft)"
+                     : drift < 0 ? "var(--ok-soft)"
+                     : "var(--muted)";
+    const driftText = drift == null ? "—"
+                    : (drift > 0 ? "+" : "") + drift;
 
-    if (!drifts.length) {
-      $("monitor-body").innerHTML =
-        `<div class="empty">${pts.length} snapshot(s) recorded · no drift between runs yet.</div>`;
-      return;
-    }
+    // "Last snapshot" card values
+    const lastVal = latestPt ? latestPt.pending : "—";
+    const lastSub = latestPt
+      ? `run ${relTime(latestPt.t)}<br><span style="color:var(--muted-2);font-size:0.66rem">${esc(fmtDate(latestPt.t))}</span>`
+      : "no snapshot yet";
 
-    $("monitor-body").innerHTML = `
-      <div class="card" style="margin-bottom:16px">
-        <div class="top">
-          <div class="name">Drifts (${drifts.length})</div>
-          <span class="pill ${drifts[drifts.length - 1].diff > 0 ? "staging" : "direct"}">
-            ${drifts[drifts.length - 1].diff > 0 ? "+" : ""}${drifts[drifts.length - 1].diff}
-          </span>
-        </div>
-        ${drifts.slice(-20).reverse().map(dr => {
-          const color = dr.diff > 0 ? "var(--warn-soft)" : "var(--ok-soft)";
-          return `
-          <div style="display:flex;justify-content:space-between;gap:8px;
-                      padding:6px 10px;background:var(--panel2);
-                      border-radius:6px;margin-bottom:4px;font-size:0.78rem">
-            <span style="color:${color};font-weight:700">
-              ${dr.diff > 0 ? "+" : ""}${dr.diff}
-            </span>
-            <span style="color:var(--muted);font-size:0.72rem;text-align:right">
-              ${esc(fmtDate(dr.from))}<br>→ ${esc(fmtDate(dr.to))}
-            </span>
-            <span style="color:var(--muted-2);font-size:0.72rem">
-              ${dr.before} → ${dr.after}
-            </span>
-          </div>`;
-        }).join("")}
+    $("monitor-summary").innerHTML = `
+      <div class="stat">
+        <strong>${totalPendingNow}</strong>
+        <span>Pending now</span>
+      </div>
+      <div class="stat">
+        <strong>${lastVal}</strong>
+        <span>Last snapshot<br><small style="color:var(--accent2);font-weight:600;font-size:0.68rem">${lastSub}</small></span>
+      </div>
+      <div class="stat">
+        <strong style="color:${driftColor}">${driftText}</strong>
+        <span>Drift vs prev run</span>
       </div>
     `;
+
+    // Update the "latest run" line to relative time
+    $("monitor-last").innerHTML = latestPt
+      ? `Latest snapshot <b style="color:var(--accent2)">${relTime(latestPt.t)}</b> ·
+         ${esc(fmtDate(latestPt.t))} ·
+         total <b>${latestPt.pending}</b> ·
+         ${pts.length} point(s) in window`
+      : `No snapshots yet. Click <b>📸 Snapshot now</b> or wait for the hourly cron.`;
+
 '''
 
 
 def main():
     print("=" * 60)
-    print("🔧  patch.py — remove chart header from Pending tab")
+    print("🔧  patch.py — relative-time 'last snapshot' card")
     print("=" * 60)
 
     if not os.path.exists(INDEX_HTML):
@@ -130,27 +133,32 @@ def main():
 
     html = read(INDEX_HTML)
 
-    # Idempotency sentinel
-    if "Drifts list (no chart header)" in html:
+    # Idempotent sentinel
+    if "function relTime(" in html and "run ${relTime(" in html:
         ok("Already patched — nothing to do")
         return
 
-    start = html.find(START_ANCHOR)
-    if start == -1:
-        start = html.find(ALT_START)
-    if start == -1:
+    if START not in html:
+        fail(f"Could not find start anchor: {START!r}")
+
+    start = html.find(START)
+
+    # Find the earliest END anchor after start
+    end = -1
+    for cand in END_CANDIDATES:
+        idx = html.find(cand, start)
+        if idx != -1 and (end == -1 or idx < end):
+            end = idx
+
+    if end == -1:
         fail(
-            f"Could not find chart block anchor. Looked for:\n"
-            f"  {START_ANCHOR!r}\n  {ALT_START!r}"
+            "Could not find any end anchor after the summary block. "
+            "Looked for:\n  " + "\n  ".join(END_CANDIDATES)
         )
 
-    end = html.find(END_ANCHOR, start)
-    if end == -1:
-        fail(f"Could not find end anchor: {END_ANCHOR!r}")
-
-    new_html = html[:start] + REPLACEMENT + "\n" + html[end:]
+    new_html = html[:start] + NEW_BLOCK + html[end:]
     write(INDEX_HTML, new_html)
-    ok("removed chart header + SVG, kept drifts list")
+    ok("replaced 3-card summary with relative-time 'last snapshot'")
 
     print("=" * 60)
     print("✅  Done.")
@@ -158,10 +166,10 @@ def main():
     print("Next:")
     print("  1. git add templates/index.html && git commit && git push")
     print("  2. Vercel Ready → hard reload")
-    print("  3. Pending tab now shows only:")
-    print("       [Pending now] [Pending 1h ago] [Pending 2h ago]")
-    print("       Latest run: ...")
-    print("       Drifts (N) — before → after rows")
+    print("  3. Cards now show:")
+    print("       Pending now | Last snapshot (run X min ago) | Drift vs prev run")
+    print("  4. The 'Latest run' line shows the relative time too.")
+    print("  5. As cron runs, relTime updates on each page load.")
     print("=" * 60)
 
 
