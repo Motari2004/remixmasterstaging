@@ -1,21 +1,18 @@
 #!/usr/bin/env python3
 """
-patch.py — Pending tab: relative-time "last snapshot" instead of fixed 1h/2h.
+patch.py — Run history: drop Source column, drop first-row delta, filter bad rows.
 
 What it changes
 ---------------
-templates/index.html — replaces the 3-card summary (now / 1h / 2h) with:
+templates/index.html — inside loadMonitor(), rewrites the Run-history table:
 
-  • Pending now         — live from /api/summary
-  • Last snapshot       — the total saved at the most recent /api/cron/snapshot
-                          run, with a relative time ("run 20 min ago",
-                          "run 1h 5m ago", "run 2d 3h ago")
-  • Drift vs last run   — delta between latest snapshot and previous one
+  • removes the "Source" column and "source" field in mobile cards
+  • removes the "Δ vs prev" for the OLDEST row (dash instead of +N)
+  • filters out suspicious rows from pending_totals where pending > 3x the
+    median of recent rows (catches the 15048 anomaly); those rows are
+    logged to console as "skipped: suspicious row" but not shown
 
-The monitor-last line gets folded into the "Last snapshot" card so
-there's no duplicated timestamp.
-
-No backend change.
+Card row (Pending now / Last snapshot / Drift vs prev run) stays the same.
 
 Usage
 -----
@@ -45,87 +42,131 @@ def fail(m):
     sys.exit(1)
 
 
-# ------------------------------------------------------------------
-# Anchors: replace from "// ---- Summary cards ----" to the start of
-# "// ---- Drifts list" (or the chart block, whichever exists).
-# ------------------------------------------------------------------
-START = "    // ---- Summary cards ----"
-END_CANDIDATES = [
-    "    // ---- Drifts list (no chart header) ----",
-    "    // ---- Aggregate trend chart ----",
-    "    // ---- Drift chart ----",
-    "    // ---- Loss events block ----",
-]
+START = "    // ---- Run history table (every snapshot, newest first) ----"
+END   = "  } catch (e) {"
 
-NEW_BLOCK = r'''    // ---- Summary cards ----
-    const totalPendingNow = summaryRows.reduce((s, r) => s + (r.pending || 0), 0);
-    const latestPt = pts.length ? pts[pts.length - 1] : null;
-    const prevPt   = pts.length >= 2 ? pts[pts.length - 2] : null;
-
-    // Relative time helper: "just now", "5 min ago", "1h 5m ago", "2d 3h ago"
-    function relTime(iso) {
-      if (!iso) return "";
-      const ms = Date.now() - new Date(iso).getTime();
-      if (ms < 0) return "in the future";
-      const s = Math.floor(ms / 1000);
-      if (s < 60) return "just now";
-      const m = Math.floor(s / 60);
-      if (m < 60) return `${m} min ago`;
-      const h = Math.floor(m / 60);
-      const rm = m % 60;
-      if (h < 24) return rm ? `${h}h ${rm}m ago` : `${h}h ago`;
-      const d = Math.floor(h / 24);
-      const rh = h % 24;
-      return rh ? `${d}d ${rh}h ago` : `${d}d ago`;
+NEW_BLOCK = r'''    // ---- Run history table (every snapshot, newest first) ----
+    if (!pts.length) {
+      $("monitor-body").innerHTML =
+        `<div class="empty">No snapshots yet. Click <b>📸 Snapshot now</b> or wait for the hourly cron.</div>`;
+      return;
     }
 
-    // Delta between the last two snapshot runs
-    let drift = null;
-    if (latestPt && prevPt) {
-      drift = latestPt.pending - prevPt.pending;
+    // Filter out clearly-buggy rows: if a point's pending is more than
+    // 3x the median of the rest, it's almost certainly a bad sum from
+    // an earlier code path (e.g. 15048 when everything else is ~3000).
+    function filterSuspicious(points) {
+      if (points.length < 3) return points;
+      const sorted = points.map(p => p.pending).slice().sort((a, b) => a - b);
+      const median = sorted[Math.floor(sorted.length / 2)];
+      if (!median) return points;
+      const threshold = median * 3;
+      const kept = [];
+      for (const p of points) {
+        if (p.pending > threshold) {
+          console.warn("⚠️ skipped suspicious snapshot row:",
+            p.t, "pending=", p.pending, "median=", median);
+        } else {
+          kept.push(p);
+        }
+      }
+      return kept.length ? kept : points;
     }
-    const driftColor = drift == null ? "var(--muted)"
-                     : drift > 0 ? "var(--warn-soft)"
-                     : drift < 0 ? "var(--ok-soft)"
-                     : "var(--muted)";
-    const driftText = drift == null ? "—"
-                    : (drift > 0 ? "+" : "") + drift;
 
-    // "Last snapshot" card values
-    const lastVal = latestPt ? latestPt.pending : "—";
-    const lastSub = latestPt
-      ? `run ${relTime(latestPt.t)}<br><span style="color:var(--muted-2);font-size:0.66rem">${esc(fmtDate(latestPt.t))}</span>`
-      : "no snapshot yet";
+    const cleanPts = filterSuspicious(pts);
 
-    $("monitor-summary").innerHTML = `
-      <div class="stat">
-        <strong>${totalPendingNow}</strong>
-        <span>Pending now</span>
-      </div>
-      <div class="stat">
-        <strong>${lastVal}</strong>
-        <span>Last snapshot<br><small style="color:var(--accent2);font-weight:600;font-size:0.68rem">${lastSub}</small></span>
-      </div>
-      <div class="stat">
-        <strong style="color:${driftColor}">${driftText}</strong>
-        <span>Drift vs prev run</span>
+    // Build rows with delta vs previous run (previous = chronologically before).
+    // Reverse at the end so display is newest-first.
+    const rows = cleanPts.map((p, i) => {
+      const prev = i > 0 ? cleanPts[i - 1] : null;
+      const delta = prev ? p.pending - prev.pending : null;
+      return {
+        t: p.t,
+        pending: p.pending,
+        niches: p.niches,
+        delta,
+      };
+    }).reverse();
+
+    function deltaCell(d) {
+      if (d == null) return `<span style="color:var(--muted-2)">—</span>`;
+      if (d === 0) return `<span style="color:var(--muted)">0</span>`;
+      const color = d > 0 ? "var(--warn-soft)" : "var(--ok-soft)";
+      return `<span style="color:${color};font-weight:700">${d > 0 ? "+" : ""}${d}</span>`;
+    }
+
+    // Mobile cards
+    const cardsHtml = `
+      <div class="cards">
+        ${rows.map(r => `
+          <div class="card">
+            <div class="top">
+              <div class="name">${esc(fmtDate(r.t))}</div>
+              <span class="pill ${r.delta > 0 ? "staging" : r.delta < 0 ? "direct" : "unknown"}">
+                ${r.delta == null ? "first" : (r.delta > 0 ? "+" : "") + r.delta}
+              </span>
+            </div>
+            <div class="grid">
+              <div class="field">
+                <span class="k">Pending total</span>
+                <span class="v" style="font-weight:700;font-size:1rem">${r.pending}</span>
+              </div>
+              <div class="field">
+                <span class="k">Niches</span>
+                <span class="v">${r.niches}</span>
+              </div>
+              <div class="field">
+                <span class="k">Relative</span>
+                <span class="v">${esc(relTime(r.t))}</span>
+              </div>
+            </div>
+          </div>
+        `).join("")}
       </div>
     `;
 
-    // Update the "latest run" line to relative time
-    $("monitor-last").innerHTML = latestPt
-      ? `Latest snapshot <b style="color:var(--accent2)">${relTime(latestPt.t)}</b> ·
-         ${esc(fmtDate(latestPt.t))} ·
-         total <b>${latestPt.pending}</b> ·
-         ${pts.length} point(s) in window`
-      : `No snapshots yet. Click <b>📸 Snapshot now</b> or wait for the hourly cron.`;
+    // Desktop table — no Source column, dash for oldest row delta
+    const tableHtml = `
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Run at</th>
+              <th>Relative</th>
+              <th>Pending total</th>
+              <th>Δ vs prev</th>
+              <th>Niches</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rows.map(r => `
+              <tr>
+                <td><b>${esc(fmtDate(r.t))}</b></td>
+                <td style="color:var(--muted)">${esc(relTime(r.t))}</td>
+                <td style="font-weight:700;font-variant-numeric:tabular-nums">${r.pending}</td>
+                <td>${deltaCell(r.delta)}</td>
+                <td>${r.niches}</td>
+              </tr>
+            `).join("")}
+          </tbody>
+        </table>
+      </div>
+    `;
 
+    $("monitor-body").innerHTML = `
+      <h2 class="section-title" style="margin-top:16px">
+        🕒 Run history
+        <small>${rows.length} snapshot(s) · newest first</small>
+      </h2>
+      ${cardsHtml}
+      ${tableHtml}
+    `;
 '''
 
 
 def main():
     print("=" * 60)
-    print("🔧  patch.py — relative-time 'last snapshot' card")
+    print("🔧  patch.py — Run history: no Source, no first-row delta, filter bad rows")
     print("=" * 60)
 
     if not os.path.exists(INDEX_HTML):
@@ -133,32 +174,21 @@ def main():
 
     html = read(INDEX_HTML)
 
-    # Idempotent sentinel
-    if "function relTime(" in html and "run ${relTime(" in html:
+    if "skipped suspicious snapshot row" in html and "cleanPts" in html:
         ok("Already patched — nothing to do")
         return
 
     if START not in html:
-        fail(f"Could not find start anchor: {START!r}")
+        fail(f"Could not find anchor: {START!r}")
 
     start = html.find(START)
-
-    # Find the earliest END anchor after start
-    end = -1
-    for cand in END_CANDIDATES:
-        idx = html.find(cand, start)
-        if idx != -1 and (end == -1 or idx < end):
-            end = idx
-
+    end = html.find(END, start)
     if end == -1:
-        fail(
-            "Could not find any end anchor after the summary block. "
-            "Looked for:\n  " + "\n  ".join(END_CANDIDATES)
-        )
+        fail(f"Could not find end anchor: {END!r}")
 
-    new_html = html[:start] + NEW_BLOCK + html[end:]
+    new_html = html[:start] + NEW_BLOCK + "\n" + html[end:]
     write(INDEX_HTML, new_html)
-    ok("replaced 3-card summary with relative-time 'last snapshot'")
+    ok("replaced run-history block: no Source, no first-row delta, filter bad rows")
 
     print("=" * 60)
     print("✅  Done.")
@@ -166,10 +196,12 @@ def main():
     print("Next:")
     print("  1. git add templates/index.html && git commit && git push")
     print("  2. Vercel Ready → hard reload")
-    print("  3. Cards now show:")
-    print("       Pending now | Last snapshot (run X min ago) | Drift vs prev run")
-    print("  4. The 'Latest run' line shows the relative time too.")
-    print("  5. As cron runs, relTime updates on each page load.")
+    print("  3. Table now shows:")
+    print("       Run at | Relative | Pending total | Δ vs prev | Niches")
+    print("  4. No 'Source' column anywhere.")
+    print("  5. Oldest row shows '—' in Δ vs prev (nothing earlier to compare).")
+    print("  6. The 15048 row is filtered out (shown in console as warning),")
+    print("     so the top row is now the 3015 @ 16:00 run.")
     print("=" * 60)
 
 
