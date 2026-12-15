@@ -620,15 +620,6 @@ def api_cron():
     dry = request.args.get("dry") in ("1", "true", "yes")
     only = request.args.get("niche")
 
-    snapshot = None
-    if not dry:
-        try:
-            import db as _db
-            _db.DB_URL = DB_URL
-            snapshot = _db.record_pending_hourly()
-        except Exception as e:
-            print(f"⚠️ pending_hourly snapshot failed: {e}")
-
     t0 = time.time()
 
     if only:
@@ -656,7 +647,6 @@ def api_cron():
             ran_at=datetime.now(timezone.utc).isoformat(),
             elapsed_s=round(time.time() - t0, 2),
             results=[result],
-        snapshot=snapshot,
         )
 
     if dry:
@@ -686,24 +676,7 @@ def api_cron():
         elapsed_s=round(time.time() - t0, 2),
         posts_per_niche=BUFFER_POSTS_PER_RUN,
         results=results,
-        snapshot=snapshot,
     )
-
-
-
-
-@app.route("/api/monitor/pending-hourly")
-def api_pending_hourly():
-    import db as _db
-    _db.DB_URL = DB_URL
-    niche = request.args.get("niche")
-    hours = int(request.args.get("hours", 168))
-    try:
-        rows = _db.q_pending_hourly(niche=niche, hours=hours)
-        return jsonify(success=True, rows=rows)
-    except Exception as e:
-        return jsonify(success=False, error=str(e)), 500
-
 
 
 # ------------------------------------------------------------------
