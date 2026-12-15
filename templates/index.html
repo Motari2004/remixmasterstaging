@@ -1279,10 +1279,10 @@ function fmtDate(iso) {
   if (!iso) return "—";
   try {
     const d = new Date(iso);
-    return d.toLocaleString("en-GB", {
+    return d.toLocaleString("en-US", {
       timeZone: "Africa/Nairobi",
       year: "numeric", month: "short", day: "2-digit",
-      hour: "2-digit", minute: "2-digit",
+      hour: "numeric", minute: "2-digit", hour12: true,
     });
   } catch (e) { return iso; }
 }
@@ -2181,7 +2181,7 @@ async function loadMonitor() {
       return {
         t: p.t,
         pending: p.pending,
-        niches: p.niches,
+        niches: (p.niches == null ? "—" : p.niches),
         delta,
       };
     }).reverse();   // newest first
