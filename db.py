@@ -32,6 +32,72 @@ def get_conn():
 
 
 # ------------------------------------------------------------------
+# Schema
+# ------------------------------------------------------------------
+def init_schema():
+    """Create all tables if they don't exist. Safe to call repeatedly."""
+    with get_conn().cursor() as cur:
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS staged_posts (
+                id              BIGSERIAL PRIMARY KEY,
+                niche           TEXT NOT NULL,
+                video_url       TEXT NOT NULL,
+                title           TEXT NOT NULL,
+                caption         TEXT NOT NULL,
+                status          TEXT NOT NULL DEFAULT 'pending',
+                error           TEXT,
+                queued_at       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                sent_at         TIMESTAMPTZ,
+                buffer_post_id  TEXT,
+                attempts        INT NOT NULL DEFAULT 0
+            )
+        """)
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS niche_state (
+                niche        TEXT PRIMARY KEY,
+                mode         TEXT NOT NULL DEFAULT 'direct',
+                last_drain   TIMESTAMPTZ,
+                updated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            )
+        """)
+        cur.execute("""
+            CREATE INDEX IF NOT EXISTS idx_staged_pending
+              ON staged_posts (niche, queued_at)
+              WHERE status = 'pending'
+        """)
+        # ---- Hourly pending snapshots for loss detection / recovery ----
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS staging_snapshots (
+                id            BIGSERIAL PRIMARY KEY,
+                niche         TEXT NOT NULL,
+                pending_count INT NOT NULL DEFAULT 0,
+                sending_count INT NOT NULL DEFAULT 0,
+                failed_count  INT NOT NULL DEFAULT 0,
+                sent_today    INT NOT NULL DEFAULT 0,
+                total_rows    INT NOT NULL DEFAULT 0,
+                taken_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            )
+        """)
+        cur.execute("""
+            CREATE INDEX IF NOT EXISTS idx_snapshots_niche_time
+              ON staging_snapshots (niche, taken_at DESC)
+        """)
+        # ---- Loss events ----
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS staging_loss_events (
+                id              BIGSERIAL PRIMARY KEY,
+                niche           TEXT NOT NULL,
+                prev_pending    INT NOT NULL,
+                curr_pending    INT NOT NULL,
+                loss            INT NOT NULL,
+                detected_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                resolved        BOOLEAN NOT NULL DEFAULT FALSE,
+                note            TEXT
+            )
+        """)
+
+
+# ------------------------------------------------------------------
 # Niche configs
 # ------------------------------------------------------------------
 def get_buffer_niches(include_key=False):
@@ -250,3 +316,169 @@ def set_niche_mode(niche, mode):
 def mark_last_drain(niche):
     with get_conn().cursor() as cur:
         cur.execute("UPDATE niche_state SET last_drain = NOW() WHERE niche = %s", (niche,))
+
+
+# ------------------------------------------------------------------
+# Hourly snapshot / loss detection
+# ------------------------------------------------------------------
+def take_snapshot(niche):
+    """Record current counts for one niche. Returns the snapshot dict."""
+    with get_conn().cursor() as cur:
+        cur.execute("""
+            SELECT
+                COUNT(*) FILTER (WHERE status='pending')  AS pending,
+                COUNT(*) FILTER (WHERE status='sending')  AS sending,
+                COUNT(*) FILTER (WHERE status='failed')   AS failed,
+                COUNT(*) FILTER (WHERE status='sent' AND sent_at >= CURRENT_DATE) AS sent_today,
+                COUNT(*)                                   AS total
+              FROM staged_posts WHERE niche=%s
+        """, (niche,))
+        r = cur.fetchone()
+        cur.execute("""
+            INSERT INTO staging_snapshots
+                (niche, pending_count, sending_count, failed_count, sent_today, total_rows)
+            VALUES (%s, %s, %s, %s, %s, %s)
+            RETURNING id, taken_at
+        """, (
+            niche,
+            r["pending"] or 0,
+            r["sending"] or 0,
+            r["failed"] or 0,
+            r["sent_today"] or 0,
+            r["total"] or 0,
+        ))
+        ins = cur.fetchone()
+    return {
+        "id": ins["id"],
+        "niche": niche,
+        "pending": r["pending"] or 0,
+        "sending": r["sending"] or 0,
+        "failed": r["failed"] or 0,
+        "sent_today": r["sent_today"] or 0,
+        "total": r["total"] or 0,
+        "taken_at": str(ins["taken_at"]),
+    }
+
+
+def take_snapshots_all():
+    """Snapshot every buffer niche. Returns list of snapshot dicts."""
+    niches = get_buffer_niches()
+    out = []
+    for key in niches:
+        out.append(take_snapshot(key))
+    return out
+
+
+def get_last_snapshot(niche):
+    with get_conn().cursor() as cur:
+        cur.execute("""
+            SELECT * FROM staging_snapshots
+             WHERE niche=%s
+             ORDER BY taken_at DESC LIMIT 1
+        """, (niche,))
+        return cur.fetchone()
+
+
+def snapshot_history(niche, limit=100):
+    with get_conn().cursor() as cur:
+        cur.execute("""
+            SELECT id, niche, pending_count, sending_count,
+                   failed_count, sent_today, total_rows, taken_at
+              FROM staging_snapshots
+             WHERE niche=%s
+             ORDER BY taken_at DESC LIMIT %s
+        """, (niche, limit))
+        return cur.fetchall()
+
+
+def detect_loss(niche):
+    """
+    Compare current pending count against the previous snapshot.
+    A loss is recorded if pending dropped WITHOUT a corresponding
+    increase in sent_today (i.e. posts vanished, not drained).
+
+    Returns (loss_amount, detail_dict) or (0, None) if no loss.
+    """
+    prev = get_last_snapshot(niche)
+    curr = take_snapshot(niche)
+
+    if not prev:
+        return 0, None
+
+    prev_pending = prev["pending_count"]
+    curr_pending = curr["pending"]
+    loss = prev_pending - curr_pending
+
+    # Expected drain: sent_today grew. If it grew by >= loss, it's a normal drain.
+    sent_growth = curr["sent_today"] - prev["sent_today"]
+    unexplained = loss - max(sent_growth, 0)
+
+    if unexplained <= 0:
+        return 0, None
+
+    # Record the loss event
+    with get_conn().cursor() as cur:
+        cur.execute("""
+            INSERT INTO staging_loss_events
+                (niche, prev_pending, curr_pending, loss, note)
+            VALUES (%s, %s, %s, %s, %s)
+            RETURNING id, detected_at
+        """, (
+            niche,
+            prev_pending,
+            curr_pending,
+            unexplained,
+            f"expected drain ~{sent_growth}, unexplained loss {unexplained}",
+        ))
+        ev = cur.fetchone()
+        cur.execute("""
+            UPDATE staging_snapshots SET taken_at = taken_at WHERE id = %s
+        """, (curr["id"],))
+
+    return unexplained, {
+        "event_id": ev["id"],
+        "niche": niche,
+        "prev_pending": prev_pending,
+        "curr_pending": curr_pending,
+        "loss": unexplained,
+        "detected_at": str(ev["detected_at"]),
+    }
+
+
+def detect_loss_all():
+    """Run loss detection for every buffer niche."""
+    niches = get_buffer_niches()
+    events = []
+    for key in niches:
+        loss, detail = detect_loss(key)
+        if loss > 0:
+            events.append(detail)
+    return events
+
+
+def get_loss_events(niche=None, unresolved_only=False, limit=200):
+    with get_conn().cursor() as cur:
+        where = []
+        params = []
+        if niche:
+            where.append("niche=%s")
+            params.append(niche)
+        if unresolved_only:
+            where.append("resolved=FALSE")
+        clause = ("WHERE " + " AND ".join(where)) if where else ""
+        cur.execute(f"""
+            SELECT * FROM staging_loss_events
+            {clause}
+            ORDER BY detected_at DESC LIMIT %s
+        """, (*params, limit))
+        return cur.fetchall()
+
+
+def resolve_loss_event(event_id, note=""):
+    with get_conn().cursor() as cur:
+        cur.execute("""
+            UPDATE staging_loss_events
+               SET resolved=TRUE, note=%s
+             WHERE id=%s
+        """, (note, event_id))
+        return cur.rowcount

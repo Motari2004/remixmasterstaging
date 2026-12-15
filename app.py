@@ -6,6 +6,7 @@ Reads niche configs from staging-service/settings.json
 Reads staging data from Neon.
 
 /api/cron drains the oldest pending staged posts into Buffer queues.
+/api/cron/snapshot records hourly pending counts for loss detection.
 Public endpoint — no auth. Keep the URL to yourself.
 """
 import os
@@ -152,6 +153,35 @@ def init_schema():
               ON staged_posts (niche, queued_at)
               WHERE status = 'pending'
         """)
+        # ---- Hourly pending snapshots for loss detection / recovery ----
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS staging_snapshots (
+                id            BIGSERIAL PRIMARY KEY,
+                niche         TEXT NOT NULL,
+                pending_count INT NOT NULL DEFAULT 0,
+                sending_count INT NOT NULL DEFAULT 0,
+                failed_count  INT NOT NULL DEFAULT 0,
+                sent_today    INT NOT NULL DEFAULT 0,
+                total_rows    INT NOT NULL DEFAULT 0,
+                taken_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            )
+        """)
+        cur.execute("""
+            CREATE INDEX IF NOT EXISTS idx_snapshots_niche_time
+              ON staging_snapshots (niche, taken_at DESC)
+        """)
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS staging_loss_events (
+                id              BIGSERIAL PRIMARY KEY,
+                niche           TEXT NOT NULL,
+                prev_pending    INT NOT NULL,
+                curr_pending    INT NOT NULL,
+                loss            INT NOT NULL,
+                detected_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                resolved        BOOLEAN NOT NULL DEFAULT FALSE,
+                note            TEXT
+            )
+        """)
 
 
 def q_summary():
@@ -224,6 +254,134 @@ def q_log():
 
 
 # ------------------------------------------------------------------
+# Snapshot queries (inline — mirrors db.py)
+# ------------------------------------------------------------------
+def take_snapshot(niche):
+    with conn().cursor() as cur:
+        cur.execute("""
+            SELECT
+                COUNT(*) FILTER (WHERE status='pending')  AS pending,
+                COUNT(*) FILTER (WHERE status='sending')  AS sending,
+                COUNT(*) FILTER (WHERE status='failed')   AS failed,
+                COUNT(*) FILTER (WHERE status='sent' AND sent_at >= CURRENT_DATE) AS sent_today,
+                COUNT(*)                                   AS total
+              FROM staged_posts WHERE niche=%s
+        """, (niche,))
+        r = cur.fetchone()
+        cur.execute("""
+            INSERT INTO staging_snapshots
+                (niche, pending_count, sending_count, failed_count, sent_today, total_rows)
+            VALUES (%s, %s, %s, %s, %s, %s)
+            RETURNING id, taken_at
+        """, (
+            niche,
+            r["pending"] or 0,
+            r["sending"] or 0,
+            r["failed"] or 0,
+            r["sent_today"] or 0,
+            r["total"] or 0,
+        ))
+        ins = cur.fetchone()
+    return {
+        "id": ins["id"],
+        "niche": niche,
+        "pending": r["pending"] or 0,
+        "sending": r["sending"] or 0,
+        "failed": r["failed"] or 0,
+        "sent_today": r["sent_today"] or 0,
+        "total": r["total"] or 0,
+        "taken_at": str(ins["taken_at"]),
+    }
+
+
+def get_last_snapshot(niche):
+    with conn().cursor() as cur:
+        cur.execute("""
+            SELECT * FROM staging_snapshots
+             WHERE niche=%s
+             ORDER BY taken_at DESC LIMIT 1
+        """, (niche,))
+        return cur.fetchone()
+
+
+def snapshot_history(niche, limit=100):
+    with conn().cursor() as cur:
+        cur.execute("""
+            SELECT id, niche, pending_count, sending_count,
+                   failed_count, sent_today, total_rows, taken_at
+              FROM staging_snapshots
+             WHERE niche=%s
+             ORDER BY taken_at DESC LIMIT %s
+        """, (niche, limit))
+        return cur.fetchall()
+
+
+def detect_loss(niche):
+    """
+    Compare current pending count against the previous snapshot.
+    A loss is recorded if pending dropped WITHOUT a corresponding
+    increase in sent_today (i.e. posts vanished, not drained).
+    """
+    prev = get_last_snapshot(niche)
+    curr = take_snapshot(niche)
+
+    if not prev:
+        return 0, None
+
+    prev_pending = prev["pending_count"]
+    curr_pending = curr["pending"]
+    loss = prev_pending - curr_pending
+
+    sent_growth = curr["sent_today"] - prev["sent_today"]
+    unexplained = loss - max(sent_growth, 0)
+
+    if unexplained <= 0:
+        return 0, None
+
+    with conn().cursor() as cur:
+        cur.execute("""
+            INSERT INTO staging_loss_events
+                (niche, prev_pending, curr_pending, loss, note)
+            VALUES (%s, %s, %s, %s, %s)
+            RETURNING id, detected_at
+        """, (
+            niche,
+            prev_pending,
+            curr_pending,
+            unexplained,
+            f"expected drain ~{sent_growth}, unexplained loss {unexplained}",
+        ))
+        ev = cur.fetchone()
+
+    return unexplained, {
+        "event_id": ev["id"],
+        "niche": niche,
+        "prev_pending": prev_pending,
+        "curr_pending": curr_pending,
+        "loss": unexplained,
+        "detected_at": str(ev["detected_at"]),
+    }
+
+
+def get_loss_events(niche=None, unresolved_only=False, limit=200):
+    with conn().cursor() as cur:
+        where = []
+        params = []
+        if niche:
+            where.append("niche=%s")
+            params.append(niche)
+        if unresolved_only:
+            where.append("resolved=FALSE")
+        clause = ("WHERE " + " AND ".join(where)) if where else ""
+        cur.execute(f"""
+            SELECT * FROM staging_loss_events
+            {clause}
+            ORDER BY detected_at DESC LIMIT %s
+        """, (*params, limit))
+        return cur.fetchall()
+
+
+# ------------------------------------------------------------------
 # Buffer client
 # ------------------------------------------------------------------
 BUFFER_API = "https://api.buffer.com"
@@ -271,10 +429,6 @@ def _buffer_queue_post(api_key, channel_id, video_url, title, caption, platform=
       }
     }
     """
-    # ---- platform-specific metadata ----
-    # Buffer requires certain fields depending on the channel's platform.
-    # Instagram needs `type` and `shouldShareToFeed`. Facebook needs `type`.
-    # TikTok/YouTube accept the post without extra metadata in this shape.
     plat = (platform or "").lower()
     metadata = {}
     if plat == "instagram":
@@ -292,9 +446,6 @@ def _buffer_queue_post(api_key, channel_id, video_url, title, caption, platform=
             }
         }
     elif plat == "youtube":
-        # youtube_payload_fixed
-        # Buffer requires title + categoryId for every YouTube post.
-        # Trim title to 100 chars (YouTube limit) before sending.
         t = (title or "").strip()
         if not t:
             t = (caption or "").strip().split("\n")[0][:100] or "ObiEdits"
@@ -311,7 +462,6 @@ def _buffer_queue_post(api_key, channel_id, video_url, title, caption, platform=
                 "madeForKids": mfk,
             }
         }
-    # tiktok / others: no metadata block
 
     variables = {
         "input": {
@@ -677,6 +827,117 @@ def api_cron():
         posts_per_niche=BUFFER_POSTS_PER_RUN,
         results=results,
     )
+
+
+# ------------------------------------------------------------------
+# NEW: Hourly snapshot + loss detection
+# ------------------------------------------------------------------
+@app.route("/api/cron/snapshot")
+def api_cron_snapshot():
+    """
+    Hourly cron target — public, no auth.
+
+    Records pending/sending/failed counts for every Buffer niche into
+    staging_snapshots, then detects unexplained pending drops
+    (posts lost, not drained). Returns any loss events found.
+
+    Query params:
+      ?niche=KEY  -> only snapshot one niche
+    """
+    t0 = time.time()
+    only = request.args.get("niche")
+    niches = _buffer_niches()
+
+    if only:
+        if only not in niches:
+            return jsonify(success=False, error=f"unknown niche: {only}"), 404
+        keys = [only]
+    else:
+        keys = list(niches.keys())
+
+    snapshots = []
+    loss_events = []
+
+    for key in keys:
+        try:
+            loss, detail = detect_loss(key)
+            # detect_loss already inserts a snapshot; re-read latest for the report
+            last = get_last_snapshot(key)
+            snapshots.append({
+                "niche": key,
+                "pending": last["pending_count"] if last else 0,
+                "sending": last["sending_count"] if last else 0,
+                "failed":  last["failed_count"] if last else 0,
+                "sent_today": last["sent_today"] if last else 0,
+                "total": last["total_rows"] if last else 0,
+                "taken_at": str(last["taken_at"]) if last else "",
+            })
+            if loss > 0:
+                loss_events.append(detail)
+        except Exception as e:
+            snapshots.append({
+                "niche": key,
+                "error": str(e)[:200],
+            })
+
+    return jsonify(
+        success=True,
+        ran_at=datetime.now(timezone.utc).isoformat(),
+        elapsed_s=round(time.time() - t0, 2),
+        snapshots=snapshots,
+        loss_events=loss_events,
+        loss_count=len(loss_events),
+    )
+
+
+@app.route("/api/snapshot/history")
+def api_snapshot_history():
+    """
+    View snapshot history for a niche.
+    Query params:
+      ?niche=KEY   (required)
+      ?limit=N     (default 100)
+    """
+    niche = request.args.get("niche")
+    if not niche:
+        return jsonify(success=False, error="niche required"), 400
+    limit = int(request.args.get("limit", 100))
+    rows = snapshot_history(niche, limit=limit)
+    return jsonify(success=True, niche=niche, rows=rows)
+
+
+@app.route("/api/snapshot/loss-events")
+def api_loss_events():
+    """
+    List detected pending-loss events.
+    Query params:
+      ?niche=KEY        -> filter to one niche
+      ?unresolved=1     -> only unresolved events
+      ?limit=N          (default 200)
+    """
+    niche = request.args.get("niche")
+    unresolved = request.args.get("unresolved") in ("1", "true", "yes")
+    limit = int(request.args.get("limit", 200))
+    rows = get_loss_events(niche=niche, unresolved_only=unresolved, limit=limit)
+    return jsonify(success=True, rows=rows)
+
+
+@app.route("/api/snapshot/loss-events/<int:event_id>/resolve", methods=["POST"])
+def api_resolve_loss(event_id):
+    """Mark a loss event as resolved with an optional note."""
+    body = request.get_json(silent=True) or {}
+    note = body.get("note", "")
+    try:
+        with conn().cursor() as cur:
+            cur.execute("""
+                UPDATE staging_loss_events
+                   SET resolved=TRUE, note=%s
+                 WHERE id=%s
+            """, (note, event_id))
+            n = cur.rowcount
+        return jsonify(success=True, updated=n)
+    except Exception as e:
+        return jsonify(success=False, error=str(e)), 500
 
 
 # ------------------------------------------------------------------
