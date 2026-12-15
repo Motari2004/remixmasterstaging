@@ -170,6 +170,34 @@ def init_schema():
             CREATE INDEX IF NOT EXISTS idx_snapshots_niche_time
               ON staging_snapshots (niche, taken_at DESC)
         """)
+
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS pending_totals (
+                id            BIGSERIAL PRIMARY KEY,
+                pending_total INT NOT NULL,
+                niche_count   INT NOT NULL DEFAULT 0,
+                source        TEXT NOT NULL DEFAULT 'cron',
+                taken_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            )
+        """)
+        cur.execute("""
+            CREATE INDEX IF NOT EXISTS idx_pending_totals_time
+              ON pending_totals (taken_at DESC)
+        """)
+
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS staging_loss_events (
+                id              BIGSERIAL PRIMARY KEY,
+                niche           TEXT NOT NULL,
+                prev_pending    INT NOT NULL DEFAULT 0,
+                curr_pending    INT NOT NULL DEFAULT 0,
+                loss            INT NOT NULL DEFAULT 0,
+                detected_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                resolved        BOOLEAN NOT NULL DEFAULT FALSE,
+                note            TEXT
+            )
+        """)
+
         cur.execute("""
             CREATE TABLE IF NOT EXISTS staging_loss_events (
                 id              BIGSERIAL PRIMARY KEY,
@@ -182,6 +210,47 @@ def init_schema():
                 note            TEXT
             )
         """)
+
+
+def record_pending_total(source="cron"):
+    """
+    Sum pending across ALL buffer niches right now and persist one row
+    with the exact timestamp. Called by /api/cron/snapshot so every run
+    is captured as a distinct point on the drift chart.
+    """
+    niches = _buffer_niches()
+    keys = list(niches.keys())
+    if not keys:
+        return None
+
+    with conn().cursor() as cur:
+        cur.execute("""
+            SELECT COALESCE(SUM(cnt), 0) AS total, COUNT(*) AS n
+              FROM (
+                SELECT COUNT(*) FILTER (WHERE status IN ('pending','sending')) AS cnt
+                  FROM staged_posts
+                 WHERE niche = ANY(%s)
+                 GROUP BY niche
+              ) sub
+        """, (keys,))
+        r = cur.fetchone()
+        total = int(r["total"] or 0)
+        n = int(r["n"] or 0)
+
+        cur.execute("""
+            INSERT INTO pending_totals (pending_total, niche_count, source)
+            VALUES (%s, %s, %s)
+            RETURNING id, taken_at
+        """, (total, n, source))
+        ins = cur.fetchone()
+
+    return {
+        "id": ins["id"],
+        "pending_total": total,
+        "niche_count": n,
+        "source": source,
+        "taken_at": str(ins["taken_at"]),
+    }
 
 
 def q_summary():
@@ -880,6 +949,13 @@ def api_cron_snapshot():
                 "error": str(e)[:200],
             })
 
+    # Record the exact total at this moment
+    total_row = None
+    try:
+        total_row = record_pending_total(source="cron")
+    except Exception as e:
+        print(f"⚠️  record_pending_total failed: {e}")
+
     return jsonify(
         success=True,
         ran_at=datetime.now(timezone.utc).isoformat(),
@@ -887,6 +963,7 @@ def api_cron_snapshot():
         snapshots=snapshots,
         loss_events=loss_events,
         loss_count=len(loss_events),
+        total=total_row,
     )
 
 
@@ -909,34 +986,33 @@ def api_snapshot_history():
 @app.route("/api/snapshot/total-history")
 def api_snapshot_total_history():
     """
-    Aggregate pending count across ALL niches per snapshot hour.
-    Returns oldest-first series for the overall trend chart.
+    Exact pending totals per snapshot run (no hour bucketing).
+    Returns oldest-first for the drift chart / run-history table.
 
     Query params:
       ?hours=N   (default 168)
+      ?limit=N   (default 2000)
     """
     hours = int(request.args.get("hours", 168))
+    limit = int(request.args.get("limit", 2000))
     try:
         with conn().cursor() as cur:
             cur.execute("""
-                WITH buckets AS (
-                    SELECT
-                        date_trunc('hour', taken_at) AS bucket,
-                        SUM(pending_count) AS pending
-                      FROM staging_snapshots
-                     WHERE taken_at >= NOW() - (%s || ' hours')::interval
-                     GROUP BY 1
-                     ORDER BY 1
-                )
-                SELECT bucket AS taken_at, pending
-                  FROM buckets
-                 ORDER BY bucket ASC
-            """, (hours,))
+                SELECT id,
+                       pending_total,
+                       pending_total AS pending,
+                       niche_count,
+                       source,
+                       taken_at
+                  FROM pending_totals
+                 WHERE taken_at >= NOW() - (%s || ' hours')::interval
+                 ORDER BY taken_at ASC
+                 LIMIT %s
+            """, (hours, limit))
             rows = cur.fetchall()
         return jsonify(success=True, hours=hours, rows=rows)
     except Exception as e:
         return jsonify(success=False, error=str(e)), 500
-
 
 
 @app.route("/api/snapshot/loss-events")

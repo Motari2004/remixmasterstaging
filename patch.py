@@ -1,27 +1,40 @@
 #!/usr/bin/env python3
 """
-patch.py — filter suspicious pending_totals points BEFORE cards,
-           and delete the bad 15048 row from the DB.
+patch.py — backend: pending_totals + record_pending_total + total-history
 
-Two fixes:
-  A. Frontend (templates/index.html):
-     Move `filterSuspicious()` to run on `pts` BEFORE computing latestPt,
-     prevPt, drift, etc. So the "Last snapshot" card shows 3019 (the real
-     latest), not 15048 (the bad row).
+What it does to app.py
+----------------------
+1. init_schema()
+   Adds CREATE TABLE IF NOT EXISTS for pending_totals and
+   staging_loss_events (so a fresh DB works, and so dropped tables
+   get recreated on next cold start).
 
-  B. Backend cleanup (optional, one-shot via Neon SQL editor):
-     DELETE the bad rows from pending_totals so they never come back.
+2. Adds record_pending_total(source="cron") helper that sums pending
+   across all buffer niches and inserts one pending_totals row with
+   the exact timestamp.
+
+3. /api/cron/snapshot
+   Calls record_pending_total() after the per-niche snapshot loop and
+   includes "total": {...} in the JSON response.
+
+4. /api/snapshot/total-history
+   Rewrites the query to read from pending_totals (exact points, no
+   hour bucketing). Keeps a "pending" alias of pending_total so the
+   current templates/index.html continues to work without changes.
 
 Usage
 -----
     cd <project root>
     python patch.py
+    git add app.py
+    git commit -m "Backend: pending_totals + record_pending_total + total-history"
+    git push origin main
 """
 import os
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-INDEX_HTML = os.path.join(HERE, "templates", "index.html")
+APP_PY = os.path.join(HERE, "app.py")
 
 
 def read(p):
@@ -41,170 +54,280 @@ def fail(m):
 
 
 # ------------------------------------------------------------------
-# We move filterSuspicious() to right after `pts` is built and before
-# the Summary cards block. Then replace the old (later) filter call
-# with a reference to `cleanPts`.
+# 1) init_schema DDL additions
 # ------------------------------------------------------------------
-
-# 1. Insert filterSuspicious + cleanPts right after pts is built.
-PTS_ANCHOR = '''    const pts         = (total.rows || []).map(r => ({
-      t: r.taken_at,
-      pending: r.pending,
-    }));'''
-
-INSERT_AFTER_PTS = '''    const pts         = (total.rows || []).map(r => ({
-      t: r.taken_at,
-      pending: r.pending,
-    }));
-
-    // Filter out clearly-buggy rows BEFORE using them for cards/deltas:
-    // if a point's pending is more than 3x the median of the rest, it's
-    // almost certainly a bad sum from an earlier code path
-    // (e.g. 15048 when everything else is ~3000).
-    function filterSuspicious(points) {
-      if (points.length < 3) return points;
-      const sorted = points.map(p => p.pending).slice().sort((a, b) => a - b);
-      const median = sorted[Math.floor(sorted.length / 2)];
-      if (!median) return points;
-      const threshold = median * 3;
-      const kept = [];
-      for (const p of points) {
-        if (p.pending > threshold) {
-          console.warn("⚠️ skipped suspicious snapshot row:",
-            p.t, "pending=", p.pending, "median=", median);
-        } else {
-          kept.push(p);
-        }
-      }
-      return kept.length ? kept : points;
-    }
-
-    const cleanPts = filterSuspicious(pts);'''
-
-
-# 2. Replace `pts[pts.length - 1]` / `pts[pts.length - 2]` in cards block
-#    with cleanPts equivalents.
-OLD_CARDS_LINES = '''    // ---- Summary cards ----
-    const totalPendingNow = summaryRows.reduce((s, r) => s + (r.pending || 0), 0);
-    const latestPt = pts.length ? pts[pts.length - 1] : null;
-    const prevPt   = pts.length >= 2 ? pts[pts.length - 2] : null;'''
-
-NEW_CARDS_LINES = '''    // ---- Summary cards ----
-    const totalPendingNow = summaryRows.reduce((s, r) => s + (r.pending || 0), 0);
-    const latestPt = cleanPts.length ? cleanPts[cleanPts.length - 1] : null;
-    const prevPt   = cleanPts.length >= 2 ? cleanPts[cleanPts.length - 2] : null;'''
-
-
-# 3. In the Run-history block, replace the local filterSuspicious call
-#    with a reference to the already-filtered cleanPts (avoid double work
-#    AND remove the duplicate function definition that breaks strict mode
-#    if it's re-declared in the same scope).
-OLD_HISTORY_HEAD = '''    // ---- Run history table (every snapshot, newest first) ----
-    if (!pts.length) {
-      $("monitor-body").innerHTML =
-        `<div class="empty">No snapshots yet. Click <b>📸 Snapshot now</b> or wait for the hourly cron.</div>`;
-      return;
-    }
-
-    // Filter out clearly-buggy rows: if a point's pending is more than
-    // 3x the median of the rest, it's almost certainly a bad sum from
-    // an earlier code path (e.g. 15048 when everything else is ~3000).
-    function filterSuspicious(points) {
-      if (points.length < 3) return points;
-      const sorted = points.map(p => p.pending).slice().sort((a, b) => a - b);
-      const median = sorted[Math.floor(sorted.length / 2)];
-      if (!median) return points;
-      const threshold = median * 3;
-      const kept = [];
-      for (const p of points) {
-        if (p.pending > threshold) {
-          console.warn("⚠️ skipped suspicious snapshot row:",
-            p.t, "pending=", p.pending, "median=", median);
-        } else {
-          kept.push(p);
-        }
-      }
-      return kept.length ? kept : points;
-    }
-
-    const cleanPts = filterSuspicious(pts);
+PENDING_TOTALS_DDL = '''
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS pending_totals (
+                id            BIGSERIAL PRIMARY KEY,
+                pending_total INT NOT NULL,
+                niche_count   INT NOT NULL DEFAULT 0,
+                source        TEXT NOT NULL DEFAULT 'cron',
+                taken_at      TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            )
+        """)
+        cur.execute("""
+            CREATE INDEX IF NOT EXISTS idx_pending_totals_time
+              ON pending_totals (taken_at DESC)
+        """)
 '''
 
-NEW_HISTORY_HEAD = '''    // ---- Run history table (every snapshot, newest first) ----
-    if (!cleanPts.length) {
-      $("monitor-body").innerHTML =
-        `<div class="empty">No snapshots yet. Click <b>📸 Snapshot now</b> or wait for the hourly cron.</div>`;
-      return;
-    }
+LOSS_EVENTS_DDL = '''
+        cur.execute("""
+            CREATE TABLE IF NOT EXISTS staging_loss_events (
+                id              BIGSERIAL PRIMARY KEY,
+                niche           TEXT NOT NULL,
+                prev_pending    INT NOT NULL DEFAULT 0,
+                curr_pending    INT NOT NULL DEFAULT 0,
+                loss            INT NOT NULL DEFAULT 0,
+                detected_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                resolved        BOOLEAN NOT NULL DEFAULT FALSE,
+                note            TEXT
+            )
+        """)
 '''
+
+
+# ------------------------------------------------------------------
+# 2) record_pending_total helper
+# ------------------------------------------------------------------
+RECORD_PENDING_TOTAL = '''
+
+def record_pending_total(source="cron"):
+    """
+    Sum pending across ALL buffer niches right now and persist one row
+    with the exact timestamp. Called by /api/cron/snapshot so every run
+    is captured as a distinct point on the drift chart.
+    """
+    niches = _buffer_niches()
+    keys = list(niches.keys())
+    if not keys:
+        return None
+
+    with conn().cursor() as cur:
+        cur.execute("""
+            SELECT COALESCE(SUM(cnt), 0) AS total, COUNT(*) AS n
+              FROM (
+                SELECT COUNT(*) FILTER (WHERE status IN ('pending','sending')) AS cnt
+                  FROM staged_posts
+                 WHERE niche = ANY(%s)
+                 GROUP BY niche
+              ) sub
+        """, (keys,))
+        r = cur.fetchone()
+        total = int(r["total"] or 0)
+        n = int(r["n"] or 0)
+
+        cur.execute("""
+            INSERT INTO pending_totals (pending_total, niche_count, source)
+            VALUES (%s, %s, %s)
+            RETURNING id, taken_at
+        """, (total, n, source))
+        ins = cur.fetchone()
+
+    return {
+        "id": ins["id"],
+        "pending_total": total,
+        "niche_count": n,
+        "source": source,
+        "taken_at": str(ins["taken_at"]),
+    }
+
+'''
+
+
+# ------------------------------------------------------------------
+# 3) /api/cron/snapshot — add record_pending_total call + total field
+# ------------------------------------------------------------------
+CRON_SNAPSHOT_OLD_TAIL = '''    return jsonify(
+        success=True,
+        ran_at=datetime.now(timezone.utc).isoformat(),
+        elapsed_s=round(time.time() - t0, 2),
+        snapshots=snapshots,
+        loss_events=loss_events,
+        loss_count=len(loss_events),
+    )'''
+
+CRON_SNAPSHOT_NEW_TAIL = '''    # Record the exact total at this moment
+    total_row = None
+    try:
+        total_row = record_pending_total(source="cron")
+    except Exception as e:
+        print(f"⚠️  record_pending_total failed: {e}")
+
+    return jsonify(
+        success=True,
+        ran_at=datetime.now(timezone.utc).isoformat(),
+        elapsed_s=round(time.time() - t0, 2),
+        snapshots=snapshots,
+        loss_events=loss_events,
+        loss_count=len(loss_events),
+        total=total_row,
+    )'''
+
+
+# ------------------------------------------------------------------
+# 4) /api/snapshot/total-history — replace the whole function body
+# ------------------------------------------------------------------
+NEW_TOTAL_HISTORY_FUNC = '''@app.route("/api/snapshot/total-history")
+def api_snapshot_total_history():
+    """
+    Exact pending totals per snapshot run (no hour bucketing).
+    Returns oldest-first for the drift chart / run-history table.
+
+    Query params:
+      ?hours=N   (default 168)
+      ?limit=N   (default 2000)
+    """
+    hours = int(request.args.get("hours", 168))
+    limit = int(request.args.get("limit", 2000))
+    try:
+        with conn().cursor() as cur:
+            cur.execute("""
+                SELECT id,
+                       pending_total,
+                       pending_total AS pending,
+                       niche_count,
+                       source,
+                       taken_at
+                  FROM pending_totals
+                 WHERE taken_at >= NOW() - (%s || ' hours')::interval
+                 ORDER BY taken_at ASC
+                 LIMIT %s
+            """, (hours, limit))
+            rows = cur.fetchall()
+        return jsonify(success=True, hours=hours, rows=rows)
+    except Exception as e:
+        return jsonify(success=False, error=str(e)), 500
+'''
+
+
+def patch_init_schema(text):
+    """Add pending_totals + staging_loss_events DDL inside init_schema()."""
+    if "CREATE TABLE IF NOT EXISTS pending_totals" in text:
+        ok("init_schema: pending_totals DDL already present")
+        return text
+
+    # Anchor: the staging_snapshots index inside init_schema
+    anchor = '''        cur.execute("""
+            CREATE INDEX IF NOT EXISTS idx_snapshots_niche_time
+              ON staging_snapshots (niche, taken_at DESC)
+        """)'''
+
+    if anchor not in text:
+        fail(
+            "Could not find the staging_snapshots index in init_schema(). "
+            "Expected:\n" + anchor
+        )
+
+    insert = anchor + "\n" + PENDING_TOTALS_DDL + LOSS_EVENTS_DDL
+    text = text.replace(anchor, insert, 1)
+    ok("init_schema: added pending_totals + staging_loss_events DDL")
+    return text
+
+
+def patch_record_pending_total(text):
+    """Insert record_pending_total() after take_snapshot() (or init_schema)."""
+    if "def record_pending_total(" in text:
+        ok("record_pending_total already defined")
+        return text
+
+    # Insert right before the "def q_summary(" if it's first; else before
+    # "/# ---- Snapshot queries" or next def after take_snapshot.
+    # Simplest: insert before the first occurrence of "def q_summary(".
+    anchor = "def q_summary("
+    idx = text.find(anchor)
+    if idx == -1:
+        fail("Could not find `def q_summary(` to insert record_pending_total before it")
+
+    # Walk back to the line start
+    line_start = text.rfind("\n", 0, idx) + 1
+
+    text = text[:line_start] + RECORD_PENDING_TOTAL.lstrip("\n") + "\n" + text[line_start:]
+    ok("inserted record_pending_total() helper")
+    return text
+
+
+def patch_cron_snapshot(text):
+    """Add record_pending_total call + total field to /api/cron/snapshot."""
+    if '"total": total_row' in text or "total=total_row" in text:
+        ok("/api/cron/snapshot already returns total")
+        return text
+
+    if CRON_SNAPSHOT_OLD_TAIL not in text:
+        fail(
+            "Could not find /api/cron/snapshot return block. Expected:\n"
+            + CRON_SNAPSHOT_OLD_TAIL[:200] + "\n..."
+        )
+
+    text = text.replace(CRON_SNAPSHOT_OLD_TAIL, CRON_SNAPSHOT_NEW_TAIL, 1)
+    ok("/api/cron/snapshot: now calls record_pending_total and returns total")
+    return text
+
+
+def patch_total_history(text):
+    """Replace the /api/snapshot/total-history function body."""
+    if 'FROM pending_totals' in text and 'pending_total AS pending' in text:
+        ok("/api/snapshot/total-history already uses pending_totals")
+        return text
+
+    # Find the @app.route("/api/snapshot/total-history") decorator
+    route = '@app.route("/api/snapshot/total-history")'
+    if route not in text:
+        fail("Could not find " + route)
+
+    start = text.find(route)
+
+    # Find the END of this function — the next `@app.route(` after start
+    next_route = text.find("@app.route(", start + len(route))
+    if next_route == -1:
+        # It's the last route — cut to end of file
+        end = len(text)
+    else:
+        # Walk back to the start of the line before @app.route(
+        end = text.rfind("\n", 0, next_route) + 1
+
+    # Also find the line right before the decorator (usually blank line)
+    start_line = text.rfind("\n", 0, start) + 1
+    # Keep one blank line separation
+    replacement = NEW_TOTAL_HISTORY_FUNC + "\n\n"
+
+    new_text = text[:start_line] + replacement + text[end:]
+    ok("/api/snapshot/total-history: replaced with pending_totals query")
+    return new_text
 
 
 def main():
     print("=" * 60)
-    print("🔧  patch.py — filter suspicious points before cards")
+    print("🔧  patch.py — backend: pending_totals + record_pending_total")
     print("=" * 60)
 
-    if not os.path.exists(INDEX_HTML):
-        fail(f"Not found: {INDEX_HTML}")
+    if not os.path.exists(APP_PY):
+        fail(f"app.py not found at {APP_PY}")
 
-    html = read(INDEX_HTML)
-    changes = 0
+    text = read(APP_PY)
 
-    # --- Step 1: insert filterSuspicious right after pts ---
-    if "const cleanPts = filterSuspicious(pts);\n    // ---- Summary cards ----" in html or (
-        PTS_ANCHOR in html and "const cleanPts = filterSuspicious(pts);" in html.split("// ---- Summary cards ----")[0]
-    ):
-        ok("filterSuspicious already before cards — skipping insert")
-    else:
-        if PTS_ANCHOR not in html:
-            fail(
-                "Could not find pts anchor. Expected:\n" + PTS_ANCHOR[:80] + "..."
-            )
-        html = html.replace(PTS_ANCHOR, INSERT_AFTER_PTS, 1)
-        ok("inserted filterSuspicious + cleanPts after pts")
-        changes += 1
+    text = patch_init_schema(text)
+    text = patch_record_pending_total(text)
+    text = patch_cron_snapshot(text)
+    text = patch_total_history(text)
 
-    # --- Step 2: use cleanPts for latestPt/prevPt ---
-    if OLD_CARDS_LINES in html:
-        html = html.replace(OLD_CARDS_LINES, NEW_CARDS_LINES, 1)
-        ok("cards now use cleanPts instead of pts")
-        changes += 1
-    elif NEW_CARDS_LINES in html:
-        ok("cards already use cleanPts — skipping")
-    else:
-        fail("Could not find cards block to update latestPt/prevPt")
+    write(APP_PY, text)
 
-    # --- Step 3: remove the old duplicate filterSuspicious inside run-history ---
-    if OLD_HISTORY_HEAD in html:
-        html = html.replace(OLD_HISTORY_HEAD, NEW_HISTORY_HEAD, 1)
-        ok("removed duplicate filterSuspicious in run-history block")
-        changes += 1
-    elif NEW_HISTORY_HEAD in html:
-        ok("run-history block already cleaned — skipping")
-    else:
-        # The history block may still be the OLD drifts-list version.
-        # That's fine — the cards now use cleanPts so 15048 disappears.
-        ok("run-history block not matched — leaving as-is (cards still fixed)")
-
-    if changes == 0:
-        ok("Nothing to do — file already patched")
-    else:
-        write(INDEX_HTML, html)
-        print("=" * 60)
-        print(f"✅  Done. {changes} change(s) applied.")
-        print()
-        print("Next:")
-        print("  1. git add templates/index.html")
-        print("  2. git commit -m 'Filter bad pending_totals before cards'")
-        print("  3. git push origin main")
-        print("  4. Vercel Ready → hard reload")
-        print()
-        print("OPTIONAL — clean the bad row from DB (run in Neon SQL editor):")
-        print("  DELETE FROM pending_totals")
-        print("   WHERE pending_total > 3 * (")
-        print("     SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY pending_total)")
-        print("       FROM pending_totals);")
-        print("=" * 60)
+    print("=" * 60)
+    print("✅  Patch complete.")
+    print()
+    print("Next:")
+    print("  1. git add app.py")
+    print("  2. git commit -m 'Backend: pending_totals + record_pending_total'")
+    print("  3. git push origin main")
+    print("  4. Vercel Ready (~1 min)")
+    print("  5. Hit:  https://<your-app>/api/cron/snapshot")
+    print("     Expected: response JSON has 'total': {...} field")
+    print("  6. Hit:  https://<your-app>/api/snapshot/total-history?hours=24")
+    print("     Expected: rows have pending_total + pending (alias)")
+    print("  7. Reload the Pending tab → cards should show ~3019")
+    print("=" * 60)
 
 
 if __name__ == "__main__":
