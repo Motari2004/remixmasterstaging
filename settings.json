@@ -1035,12 +1035,42 @@
       "email": "",
       "title_suffix": ""
     },
-    "cillianmurphyclips": {
-      "label": "Cillian Murphy Clips",
+    "cillianmurphyarchive": {
+      "label": "Cillian Murphy Archive",
       "publisher": "buffer",
       "platform": "facebook",
-      "buffer_api_key": "47pbXeWcrFu2Fj8iFVT2XDupPMUgU5xhBsa2neCTb3H",
-      "buffer_channel_id": "6b20dcfbb77058c040cc2f9c",
+      "buffer_api_key": "nDqPdD-HA_K_RjHOsdjeetdaEJOKs_pY839DwIXoaUR",
+      "buffer_channel_id": "6b21097eb77058c040ce48e9",
+      "channel_link": "",
+      "email": "",
+      "title_suffix": ""
+    },
+    "snowdoglilrasta": {
+      "label": "Snow Dog Lil Rasta",
+      "publisher": "buffer",
+      "platform": "facebook",
+      "buffer_api_key": "agcRl60Myr_eJ4aDlAuBVWhNyO6DrrGZ3vvfQ4mrF3M",
+      "buffer_channel_id": "6b2116b0b77058c040cede2f",
+      "channel_link": "",
+      "email": "",
+      "title_suffix": ""
+    },
+    "couragememories": {
+      "label": "CourageMemories",
+      "publisher": "buffer",
+      "platform": "facebook",
+      "buffer_api_key": "G7o4FiiKSGfIWRXRcy_yWVqQofCYkvkLboiWD0a0U0U",
+      "buffer_channel_id": "6b212c05b77058c040cfd476",
+      "channel_link": "",
+      "email": "",
+      "title_suffix": ""
+    },
+    "innerpeace": {
+      "label": "Inner Peace",
+      "publisher": "buffer",
+      "platform": "facebook",
+      "buffer_api_key": "G7o4FiiKSGfIWRXRcy_yWVqQofCYkvkLboiWD0a0U0U",
+      "buffer_channel_id": "6b21370fb77058c040d06864",
       "channel_link": "",
       "email": "",
       "title_suffix": ""
@@ -1272,8 +1302,17 @@
     "chesslab": [
       "chesslab"
     ],
-    "cillianmurphyclips": [
-      "cillianmurphyclips"
+    "cillianmurphyarchive": [
+      "cillianmurphyarchive"
+    ],
+    "snowdoglilrasta": [
+      "snowdoglilrasta"
+    ],
+    "couragememories": [
+      "couragememories"
+    ],
+    "innerpeace": [
+      "innerpeace"
     ]
   }
 }

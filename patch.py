@@ -1,126 +1,151 @@
-#!/usr/bin/env python3
 """
-patch_html.py — HTML-only enhancements for the Pending tab.
-Run from project root:  python patch_html.py
+patch_cropfill.py — Replace letterbox with crop-to-fill (the actual fix)
+
+The file you pasted still has the old pre-letterbox block:
+    _scale = min(_tw / _src_w, _th / _src_h)   # 1920x1080 -> 720x405
+which is why the output is a small strip in the middle of the canvas.
+
+This patch replaces that block with crop-to-fill:
+    _scale = max(_tw / _src_w, _th / _src_h)   # 1920x1080 -> 2276x1280
+    then center-crop 720x1280                   # full frame, no bars
+
+Run:  python patch_cropfill.py
 """
-import shutil, sys, time
-from pathlib import Path
 
-ROOT = Path.cwd()
-HTML = ROOT / "templates" / "index.html"
-BACKUP = ROOT / f".patch_html_backup_{time.strftime('%Y%m%d_%H%M%S')}"
+import os
+import shutil
+import sys
+from datetime import datetime
 
-if not HTML.exists():
-    print(f"[x] {HTML} not found", file=sys.stderr)
+TARGET = "remix_engine.py"
+BACKUP = f"{TARGET}.bak_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
+
+
+def fail(msg):
+    print(f"\n❌ PATCH ABORTED: {msg}")
+    print("   Nothing was written.")
     sys.exit(1)
 
-src = HTML.read_text(encoding="utf-8", errors="replace")
-BACKUP.mkdir(exist_ok=True)
-shutil.copy2(HTML, BACKUP / "index.html")
-print(f"[*] backup -> {BACKUP / 'index.html'}")
 
-changed = False
+def apply(src, label, old, new, count=1):
+    n = src.count(old)
+    if n != count:
+        fail(
+            f"[{label}] expected {count} occurrence(s), found {n}.\n"
+            f"Pattern head: {old[:160]!r}"
+        )
+    print(f"  ✅ [{label}] {count} replacement(s)")
+    return src.replace(old, new)
 
-# ------------------------------------------------------------------
-# 1. Total banner + last-snapshot line above the per-niche cards
-# ------------------------------------------------------------------
-anchor_total = '    <div id="monitor-body"></div>\n'
-new_total = (
-    '    <div id="monitor-summary" class="stats" style="margin-bottom:16px"></div>\n'
-    '    <div id="monitor-last" style="color:var(--muted);font-size:0.74rem;'
-    'margin-bottom:12px"></div>\n'
-    '    <div id="monitor-body"></div>\n'
-)
-if anchor_total in src and 'id="monitor-summary"' not in src:
-    src = src.replace(anchor_total, new_total, 1)
-    changed = True
-    print("[+] added monitor-summary + monitor-last placeholders")
-else:
-    print("[=] summary placeholders already present or anchor missing")
 
-# ------------------------------------------------------------------
-# 2. Replace the loadMonitor() function body's tail to render summary
-# ------------------------------------------------------------------
-# Insert summary-render logic right before `$("monitor-body").innerHTML = Object.entries`
-marker = '    $("monitor-body").innerHTML = Object.entries(byNiche).map'
-summary_block = '''    // ---- overall summary ----
-    const totalPending = rows.reduce((s, r) => s + (r.pending || 0), 0);
-    const latestHour = rows.reduce((a, r) =>
-      (!a || new Date(r.captured_at) > new Date(a)) ? r.captured_at : a, null);
-    const nicheCount = Object.keys(byNiche).length;
-    const dropsTotal = Object.values(byNiche).reduce((acc, pts) => {
-      let d = 0;
-      for (let i = 1; i < pts.length; i++) {
-        const diff = (pts[i - 1].pending || 0) - (pts[i].pending || 0);
-        if (diff > 0) d += diff;
-      }
-      return acc + d;
-    }, 0);
-    $("monitor-summary").innerHTML = `
-      <div class="stat"><strong>${totalPending}</strong><span>Pending (all niches)</span></div>
-      <div class="stat"><strong>${nicheCount}</strong><span>Niche${nicheCount === 1 ? "" : "s"} monitored</span></div>
-      <div class="stat"><strong>${rows.length}</strong><span>Hourly points</span></div>
-      <div class="stat" style="${dropsTotal ? "border-color:var(--danger)" : ""}">
-        <strong style="color:${dropsTotal ? "var(--danger-soft)" : "var(--ok-soft)"}">
-          −${dropsTotal}
-        </strong><span>Total drops in window</span>
-      </div>`;
-    $("monitor-last").innerHTML = latestHour
-      ? `Last snapshot: <b style="color:var(--accent2)">${esc(fmtDate(latestHour))}</b> ·
-         cron writes one per hour`
-      : "";
+def main():
+    here = os.path.dirname(os.path.abspath(__file__))
+    path = os.path.join(here, TARGET)
+    if not os.path.isfile(path):
+        fail(f"{TARGET} not found in {here}")
 
+    with open(path, "r", encoding="utf-8") as f:
+        src = f.read()
+
+    # ---- The EXACT current pre-letterbox block in your file ----
+    old_block = '''    # ---- PRE-LETTERBOX (once, before any effects) ----
+    # Previously the letterbox ran per-segment inside the loop, forcing
+    # CompositeVideoClip + np.dstack(3*[mask]) on every frame at encode
+    # time. On a 143s source that's ~3500 float64 mask allocations.
+    # Doing it once here means every effect works on 720x1280 uint8
+    # frames instead of 1920x1080 float64 frames: ~4x less peak RAM.
+    if (os.environ.get("REMIX_ADAPT_LANDSCAPE") == "1"
+            and source.size[0] > source.size[1]
+            and target_size[1] > target_size[0]):
+        from moviepy.editor import CompositeVideoClip, ColorClip
+        _src_w, _src_h = source.size
+        _tw, _th = target_size
+        _scale = min(_tw / _src_w, _th / _src_h)
+        _new_w = int(_src_w * _scale) & ~1
+        _new_h = int(_src_h * _scale) & ~1
+        print(f"  📱 Pre-letterboxing {_src_w}x{_src_h} → {_new_w}x{_new_h} "
+              f"in {_tw}x{_th} canvas (once, before effects)")
+        _inner = source.fx(resize, (_new_w, _new_h)).set_position("center")
+        _bg = ColorClip(size=target_size,
+                        color=np.zeros(3, dtype=np.uint8),
+                        duration=source.duration)
+        _letterboxed = CompositeVideoClip(
+            [_bg, _inner],
+            size=target_size,
+            bg_color=np.zeros(3, dtype=np.uint8),
+        )
+        # Preserve the original close() so the ffmpeg pipe still dies
+        _orig_source_close = source.close
+        def _close_preletterboxed():
+            try:
+                _letterboxed.close()
+            except Exception:
+                pass
+            try:
+                _orig_source_close()
+            except Exception:
+                pass
+        _letterboxed.close = _close_preletterboxed
+        source = _letterboxed
 '''
-if marker in src and "// ---- overall summary ----" not in src:
-    src = src.replace(marker, summary_block + marker, 1)
-    changed = True
-    print("[+] injected overall summary render")
-else:
-    print("[=] summary block already present or anchor missing")
 
-# ------------------------------------------------------------------
-# 3. Auto-refresh timer — refresh every 60s while monitor tab is active
-# ------------------------------------------------------------------
-timer_anchor = 'document.addEventListener("change", (e) => {\n  if (e.target && e.target.id === "monitor-hours") loadMonitor();\n});\n'
-timer_js = '''let _monitorTimer = null;
-function _startMonitorRefresh() {
-  if (_monitorTimer) return;
-  _monitorTimer = setInterval(() => {
-    const v = document.getElementById("view-monitor");
-    if (v && v.classList.contains("active")) loadMonitor();
-  }, 60000);
-}
-document.addEventListener("change", (e) => {
-  if (e.target && e.target.id === "monitor-hours") loadMonitor();
-});
-// start the refresh loop once on script load
-_startMonitorRefresh();
+    new_block = '''    # ---- CROP-TO-FILL (once, before any effects) ----
+    # Scale source to COVER the target canvas, then center-crop the
+    # overflow. For 1920x1080 into 720x1280:
+    #   scale = max(720/1920, 1280/1080) = 1.185 -> 2276x1280
+    #   center-crop 720x1280 -> full frame filled, no black bars.
+    # Every effect then runs on 720x1280 uint8 frames.
+    if (os.environ.get("REMIX_ADAPT_LANDSCAPE") == "1"
+            and source.size[0] > source.size[1]
+            and target_size[1] > target_size[0]):
+        _src_w, _src_h = source.size
+        _tw, _th = target_size
+        _scale = max(_tw / _src_w, _th / _src_h)
+        _new_w = int(_src_w * _scale) & ~1
+        _new_h = int(_src_h * _scale) & ~1
+        print(f"  📱 Crop-to-fill {_src_w}x{_src_h} → {_new_w}x{_new_h} "
+              f"→ center-crop {_tw}x{_th} (once, before effects)")
+        _scaled = source.fx(resize, (_new_w, _new_h))
+        _cx = max(0, (_new_w - _tw) // 2)
+        _cy = max(0, (_new_h - _th) // 2)
+        _cropped = _scaled.fx(vfx_crop,
+                              x1=_cx, y1=_cy,
+                              x2=_cx + _tw, y2=_cy + _th)
+        _orig_source_close = source.close
+        def _close_cropped():
+            try:
+                _cropped.close()
+            except Exception:
+                pass
+            try:
+                _orig_source_close()
+            except Exception:
+                pass
+        _cropped.close = _close_cropped
+        source = _cropped
 '''
-if timer_anchor in src and "_startMonitorRefresh" not in src:
-    src = src.replace(timer_anchor, timer_js, 1)
-    changed = True
-    print("[+] added 60s auto-refresh while Pending tab is active")
-else:
-    print("[=] auto-refresh already present or anchor missing")
 
-# ------------------------------------------------------------------
-# 4. Empty-state: mention hourly cadence
-# ------------------------------------------------------------------
-empty_old = 'No hourly readings yet. Cron writes one per hour.'
-empty_new = 'No hourly readings yet. The cron writes one row per Buffer niche per hour — hit /api/cron once to seed it.'
-if empty_old in src and empty_new not in src:
-    src = src.replace(empty_old, empty_new, 1)
-    changed = True
-    print("[+] improved empty-state hint")
-else:
-    print("[=] empty-state hint already improved")
+    src = apply(src, "crop-to-fill replacing letterbox", old_block, new_block)
 
-# ------------------------------------------------------------------
-# write back
-# ------------------------------------------------------------------
-if changed:
-    HTML.write_text(src, encoding="utf-8")
-    print(f"[+] wrote {HTML}")
-    print("\nNext: restart the app and open the 📈 Pending tab.")
-else:
-    print("\nNo changes needed — file already up to date.")
+    shutil.copy2(path, os.path.join(here, BACKUP))
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(src)
+
+    print()
+    print("=" * 60)
+    print("✅ Crop-to-fill applied")
+    print(f"   Backup: {BACKUP}")
+    print("=" * 60)
+    print()
+    print("Syntax check:  python -c \"import remix_engine; print('OK')\"")
+    print("Then restart app.py and re-run the 143s clip.")
+    print()
+    print("Watch for this line in the log:")
+    print("  📱 Crop-to-fill 1920x1080 → 2276x1280 → center-crop 720x1280")
+    print("If you see 'Pre-letterboxing' instead, the patch didn't take.")
+    print()
+    print(f"Undo: copy {BACKUP} {TARGET}")
+
+
+if __name__ == "__main__":
+    main()
