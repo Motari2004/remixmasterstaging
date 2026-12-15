@@ -2032,6 +2032,7 @@ async function loadMonitor() {
     // ---- Summary cards ----
     const totalPendingNow = summaryRows.reduce((s, r) => s + (r.pending || 0), 0);
     const latestPt = pts.length ? pts[pts.length - 1] : null;
+    const latestTs = latestPt ? latestPt.t : null;
 
     // Pick the snapshot closest to "now - N hours".
     function pendingAt(hoursAgo) {
