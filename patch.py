@@ -1,151 +1,100 @@
+r"""
+Patch app.py: insert CREATE TABLE IF NOT EXISTS staging_loss_events
+guard before the SELECT in get_loss_events(), so the Vercel DB
+self-creates the table on first request.
+
+BEFORE RUNNING: confirm COLUMNS below matches your real table.
+Get it from your LOCAL SQL editor with:
+
+  SELECT string_agg(
+           column_name || ' ' || data_type ||
+           CASE WHEN character_maximum_length IS NOT NULL
+                THEN '(' || character_maximum_length || ')' ELSE '' END ||
+           CASE WHEN is_nullable = 'NO' THEN ' NOT NULL' ELSE '' END ||
+           CASE WHEN column_default IS NOT NULL
+                THEN ' DEFAULT ' || column_default ELSE '' END,
+           ', ' ORDER BY ordinal_position
+         )
+  FROM information_schema.columns
+  WHERE table_name = 'staging_loss_events';
 """
-patch_cropfill.py — Replace letterbox with crop-to-fill (the actual fix)
+import re, shutil, datetime, ast, sys, os
 
-The file you pasted still has the old pre-letterbox block:
-    _scale = min(_tw / _src_w, _th / _src_h)   # 1920x1080 -> 720x405
-which is why the output is a small strip in the middle of the canvas.
+TS = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+APP = r"C:\Users\PC\Desktop\staging-service\app.py"
 
-This patch replaces that block with crop-to-fill:
-    _scale = max(_tw / _src_w, _th / _src_h)   # 1920x1080 -> 2276x1280
-    then center-crop 720x1280                   # full frame, no bars
-
-Run:  python patch_cropfill.py
+# ---------------------------------------------------------------
+# Column list — REPLACE with the real one from the query above.
+# This is the reconstruction from how app.py uses the table.
+# ---------------------------------------------------------------
+COLUMNS = """
+    id          BIGSERIAL PRIMARY KEY,
+    niche       TEXT,
+    video_id    TEXT,
+    url         TEXT,
+    title       TEXT,
+    reason      TEXT,
+    resolved    BOOLEAN DEFAULT FALSE,
+    created_at  TIMESTAMPTZ DEFAULT NOW()
 """
-
-import os
-import shutil
-import sys
-from datetime import datetime
-
-TARGET = "remix_engine.py"
-BACKUP = f"{TARGET}.bak_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
-
-
-def fail(msg):
-    print(f"\n❌ PATCH ABORTED: {msg}")
-    print("   Nothing was written.")
-    sys.exit(1)
-
-
-def apply(src, label, old, new, count=1):
-    n = src.count(old)
-    if n != count:
-        fail(
-            f"[{label}] expected {count} occurrence(s), found {n}.\n"
-            f"Pattern head: {old[:160]!r}"
-        )
-    print(f"  ✅ [{label}] {count} replacement(s)")
-    return src.replace(old, new)
 
 
 def main():
-    here = os.path.dirname(os.path.abspath(__file__))
-    path = os.path.join(here, TARGET)
-    if not os.path.isfile(path):
-        fail(f"{TARGET} not found in {here}")
+    if not os.path.isfile(APP):
+        print("❌ File not found: {}".format(APP))
+        return 1
 
-    with open(path, "r", encoding="utf-8") as f:
-        src = f.read()
+    src = open(APP, encoding="utf-8").read()
 
-    # ---- The EXACT current pre-letterbox block in your file ----
-    old_block = '''    # ---- PRE-LETTERBOX (once, before any effects) ----
-    # Previously the letterbox ran per-segment inside the loop, forcing
-    # CompositeVideoClip + np.dstack(3*[mask]) on every frame at encode
-    # time. On a 143s source that's ~3500 float64 mask allocations.
-    # Doing it once here means every effect works on 720x1280 uint8
-    # frames instead of 1920x1080 float64 frames: ~4x less peak RAM.
-    if (os.environ.get("REMIX_ADAPT_LANDSCAPE") == "1"
-            and source.size[0] > source.size[1]
-            and target_size[1] > target_size[0]):
-        from moviepy.editor import CompositeVideoClip, ColorClip
-        _src_w, _src_h = source.size
-        _tw, _th = target_size
-        _scale = min(_tw / _src_w, _th / _src_h)
-        _new_w = int(_src_w * _scale) & ~1
-        _new_h = int(_src_h * _scale) & ~1
-        print(f"  📱 Pre-letterboxing {_src_w}x{_src_h} → {_new_w}x{_new_h} "
-              f"in {_tw}x{_th} canvas (once, before effects)")
-        _inner = source.fx(resize, (_new_w, _new_h)).set_position("center")
-        _bg = ColorClip(size=target_size,
-                        color=np.zeros(3, dtype=np.uint8),
-                        duration=source.duration)
-        _letterboxed = CompositeVideoClip(
-            [_bg, _inner],
-            size=target_size,
-            bg_color=np.zeros(3, dtype=np.uint8),
-        )
-        # Preserve the original close() so the ffmpeg pipe still dies
-        _orig_source_close = source.close
-        def _close_preletterboxed():
-            try:
-                _letterboxed.close()
-            except Exception:
-                pass
-            try:
-                _orig_source_close()
-            except Exception:
-                pass
-        _letterboxed.close = _close_preletterboxed
-        source = _letterboxed
-'''
+    if "CREATE TABLE IF NOT EXISTS staging_loss_events" in src:
+        print("✅ Guard already present — nothing to do.")
+        return 0
 
-    new_block = '''    # ---- CROP-TO-FILL (once, before any effects) ----
-    # Scale source to COVER the target canvas, then center-crop the
-    # overflow. For 1920x1080 into 720x1280:
-    #   scale = max(720/1920, 1280/1080) = 1.185 -> 2276x1280
-    #   center-crop 720x1280 -> full frame filled, no black bars.
-    # Every effect then runs on 720x1280 uint8 frames.
-    if (os.environ.get("REMIX_ADAPT_LANDSCAPE") == "1"
-            and source.size[0] > source.size[1]
-            and target_size[1] > target_size[0]):
-        _src_w, _src_h = source.size
-        _tw, _th = target_size
-        _scale = max(_tw / _src_w, _th / _src_h)
-        _new_w = int(_src_w * _scale) & ~1
-        _new_h = int(_src_h * _scale) & ~1
-        print(f"  📱 Crop-to-fill {_src_w}x{_src_h} → {_new_w}x{_new_h} "
-              f"→ center-crop {_tw}x{_th} (once, before effects)")
-        _scaled = source.fx(resize, (_new_w, _new_h))
-        _cx = max(0, (_new_w - _tw) // 2)
-        _cy = max(0, (_new_h - _th) // 2)
-        _cropped = _scaled.fx(vfx_crop,
-                              x1=_cx, y1=_cy,
-                              x2=_cx + _tw, y2=_cy + _th)
-        _orig_source_close = source.close
-        def _close_cropped():
-            try:
-                _cropped.close()
-            except Exception:
-                pass
-            try:
-                _orig_source_close()
-            except Exception:
-                pass
-        _cropped.close = _close_cropped
-        source = _cropped
-'''
+    fn = re.search(r"def\s+get_loss_events\s*\(", src)
+    if not fn:
+        print("❌ Could not find `def get_loss_events(` in app.py")
+        return 1
 
-    src = apply(src, "crop-to-fill replacing letterbox", old_block, new_block)
+    sel = re.search(r"SELECT\s+\*\s+FROM\s+staging_loss_events", src[fn.start():])
+    if not sel:
+        print("❌ Could not find `SELECT * FROM staging_loss_events` after get_loss_events")
+        return 1
 
-    shutil.copy2(path, os.path.join(here, BACKUP))
-    with open(path, "w", encoding="utf-8") as f:
-        f.write(src)
+    insert_at = fn.start() + sel.start()
+    exe = src.rfind("cur.execute(", fn.start(), insert_at)
+    if exe == -1:
+        print("❌ Could not find cur.execute( before the SELECT")
+        return 1
+    line_start = src.rfind("\n", 0, exe) + 1
 
-    print()
-    print("=" * 60)
-    print("✅ Crop-to-fill applied")
-    print(f"   Backup: {BACKUP}")
-    print("=" * 60)
-    print()
-    print("Syntax check:  python -c \"import remix_engine; print('OK')\"")
-    print("Then restart app.py and re-run the 143s clip.")
-    print()
-    print("Watch for this line in the log:")
-    print("  📱 Crop-to-fill 1920x1080 → 2276x1280 → center-crop 720x1280")
-    print("If you see 'Pre-letterboxing' instead, the patch didn't take.")
-    print()
-    print(f"Undo: copy {BACKUP} {TARGET}")
+    # Build the guard, indented to match the function body
+    body = "\n".join("    " + ln.strip() for ln in COLUMNS.strip().splitlines())
+    guard = (
+        '    cur.execute("""\n'
+        '        CREATE TABLE IF NOT EXISTS staging_loss_events (\n'
+        + "\n".join("        " + ln.strip() for ln in COLUMNS.strip().splitlines()) + "\n"
+        '        )\n'
+        '    """)\n'
+    )
+
+    backup = "{}.bak.{}".format(APP, TS)
+    shutil.copy2(APP, backup)
+    print("📦 Backup: {}".format(backup))
+
+    new_src = src[:line_start] + guard + src[line_start:]
+
+    try:
+        ast.parse(new_src)
+    except SyntaxError as e:
+        print("❌ Syntax error after insert: {}".format(e))
+        print("   app.py NOT modified.")
+        return 1
+
+    open(APP, "w", encoding="utf-8").write(new_src)
+    print("✅ Inserted CREATE TABLE IF NOT EXISTS guard into get_loss_events")
+    print("   (before the SELECT, same cursor context)")
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
