@@ -1112,6 +1112,8 @@
         </select>
       </div>
     </div>
+    <div id="monitor-summary" class="stats" style="margin-bottom:16px"></div>
+    <div id="monitor-last" style="color:var(--muted);font-size:0.74rem;margin-bottom:12px"></div>
     <div id="monitor-body"></div>
   </section>
 
@@ -1987,7 +1989,7 @@ async function loadMonitor() {
 
     if (!rows.length) {
       $("monitor-body").innerHTML =
-        `<div class="empty">No hourly readings yet. Cron writes one per hour.</div>`;
+        `<div class="empty">No hourly readings yet. The cron writes one row per Buffer niche per hour — hit /api/cron once to seed it.</div>`;
       return;
     }
 
@@ -1995,6 +1997,33 @@ async function loadMonitor() {
     rows.forEach(r => {
       (byNiche[r.niche] = byNiche[r.niche] || []).push(r);
     });
+
+    // ---- overall summary ----
+    const totalPending = rows.reduce((s, r) => s + (r.pending || 0), 0);
+    const latestHour = rows.reduce((a, r) =>
+      (!a || new Date(r.captured_at) > new Date(a)) ? r.captured_at : a, null);
+    const nicheCount = Object.keys(byNiche).length;
+    const dropsTotal = Object.values(byNiche).reduce((acc, pts) => {
+      let d = 0;
+      for (let i = 1; i < pts.length; i++) {
+        const diff = (pts[i - 1].pending || 0) - (pts[i].pending || 0);
+        if (diff > 0) d += diff;
+      }
+      return acc + d;
+    }, 0);
+    $("monitor-summary").innerHTML = `
+      <div class="stat"><strong>${totalPending}</strong><span>Pending (all niches)</span></div>
+      <div class="stat"><strong>${nicheCount}</strong><span>Niche${nicheCount === 1 ? "" : "s"} monitored</span></div>
+      <div class="stat"><strong>${rows.length}</strong><span>Hourly points</span></div>
+      <div class="stat" style="${dropsTotal ? "border-color:var(--danger)" : ""}">
+        <strong style="color:${dropsTotal ? "var(--danger-soft)" : "var(--ok-soft)"}">
+          −${dropsTotal}
+        </strong><span>Total drops in window</span>
+      </div>`;
+    $("monitor-last").innerHTML = latestHour
+      ? `Last snapshot: <b style="color:var(--accent2)">${esc(fmtDate(latestHour))}</b> ·
+         cron writes one per hour`
+      : "";
 
     $("monitor-body").innerHTML = Object.entries(byNiche).map(([niche, pts]) => {
       const max = Math.max(1, ...pts.map(p => p.pending || 0));
@@ -2074,9 +2103,19 @@ async function loadMonitor() {
   }
 }
 
+let _monitorTimer = null;
+function _startMonitorRefresh() {
+  if (_monitorTimer) return;
+  _monitorTimer = setInterval(() => {
+    const v = document.getElementById("view-monitor");
+    if (v && v.classList.contains("active")) loadMonitor();
+  }, 60000);
+}
 document.addEventListener("change", (e) => {
   if (e.target && e.target.id === "monitor-hours") loadMonitor();
 });
+// start the refresh loop once on script load
+_startMonitorRefresh();
 
 loadDashboard();
 </script>
