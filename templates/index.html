@@ -2097,7 +2097,7 @@ async function loadMonitor() {
       $("monitor-losses").innerHTML = `
         <h2 class="section-title" style="margin-top:16px">
           ⚠️ Unexplained loss events
-          <small>${lossRows.length} event(s), ${unresolvedLosses} unresolved</small>
+          <small>${lossRows.length} event(s), ${lossRows.filter(l => !l.resolved).length} unresolved</small>
         </h2>
         ${lossRows.map(l => `
           <div class="loss-row">
@@ -2144,60 +2144,119 @@ async function loadMonitor() {
       });
     }
 
-    // ---- Drifts list (no chart header) ----
+    // ---- Run history table (every snapshot, newest first) ----
     if (!pts.length) {
       $("monitor-body").innerHTML =
         `<div class="empty">No snapshots yet. Click <b>📸 Snapshot now</b> or wait for the hourly cron.</div>`;
       return;
     }
 
-    // Compute drifts between consecutive snapshot runs
-    const drifts = [];
-    for (let i = 1; i < pts.length; i++) {
-      const diff = pts[i].pending - pts[i - 1].pending;
-      if (diff !== 0) {
-        drifts.push({
-          from: pts[i - 1].t,
-          to: pts[i].t,
-          before: pts[i - 1].pending,
-          after: pts[i].pending,
-          diff,
-        });
+    // Filter out clearly-buggy rows: if a point's pending is more than
+    // 3x the median of the rest, it's almost certainly a bad sum from
+    // an earlier code path (e.g. 15048 when everything else is ~3000).
+    function filterSuspicious(points) {
+      if (points.length < 3) return points;
+      const sorted = points.map(p => p.pending).slice().sort((a, b) => a - b);
+      const median = sorted[Math.floor(sorted.length / 2)];
+      if (!median) return points;
+      const threshold = median * 3;
+      const kept = [];
+      for (const p of points) {
+        if (p.pending > threshold) {
+          console.warn("⚠️ skipped suspicious snapshot row:",
+            p.t, "pending=", p.pending, "median=", median);
+        } else {
+          kept.push(p);
+        }
       }
+      return kept.length ? kept : points;
     }
 
-    if (!drifts.length) {
-      $("monitor-body").innerHTML =
-        `<div class="empty">${pts.length} snapshot(s) recorded · no drift between runs yet.</div>`;
-      return;
+    const cleanPts = filterSuspicious(pts);
+
+    const rows = cleanPts.map((p, i) => {
+      const prev = i > 0 ? cleanPts[i - 1] : null;
+      const delta = prev ? p.pending - prev.pending : null;
+      return {
+        t: p.t,
+        pending: p.pending,
+        niches: p.niches,
+        delta,
+      };
+    }).reverse();   // newest first
+
+    function deltaCell(d) {
+      if (d == null) return `<span style="color:var(--muted-2)">—</span>`;
+      if (d === 0) return `<span style="color:var(--muted)">0</span>`;
+      const color = d > 0 ? "var(--warn-soft)" : "var(--ok-soft)";
+      return `<span style="color:${color};font-weight:700">${d > 0 ? "+" : ""}${d}</span>`;
     }
+
+    // Mobile cards
+    const cardsHtml = `
+      <div class="cards">
+        ${rows.map(r => `
+          <div class="card">
+            <div class="top">
+              <div class="name">${esc(fmtDate(r.t))}</div>
+              <span class="pill ${r.delta > 0 ? "staging" : r.delta < 0 ? "direct" : "unknown"}">
+                ${r.delta == null ? "first" : (r.delta > 0 ? "+" : "") + r.delta}
+              </span>
+            </div>
+            <div class="grid">
+              <div class="field">
+                <span class="k">Pending total</span>
+                <span class="v" style="font-weight:700;font-size:1rem">${r.pending}</span>
+              </div>
+              <div class="field">
+                <span class="k">Niches</span>
+                <span class="v">${r.niches}</span>
+              </div>
+              <div class="field">
+                <span class="k">Relative</span>
+                <span class="v">${esc(relTime(r.t))}</span>
+              </div>
+            </div>
+          </div>
+        `).join("")}
+      </div>
+    `;
+
+    // Desktop table — no Source column, dash for oldest row delta
+    const tableHtml = `
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Run at</th>
+              <th>Relative</th>
+              <th>Pending total</th>
+              <th>Δ vs prev</th>
+              <th>Niches</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rows.map(r => `
+              <tr>
+                <td><b>${esc(fmtDate(r.t))}</b></td>
+                <td style="color:var(--muted)">${esc(relTime(r.t))}</td>
+                <td style="font-weight:700;font-variant-numeric:tabular-nums">${r.pending}</td>
+                <td>${deltaCell(r.delta)}</td>
+                <td>${r.niches}</td>
+              </tr>
+            `).join("")}
+          </tbody>
+        </table>
+      </div>
+    `;
 
     $("monitor-body").innerHTML = `
-      <div class="card" style="margin-bottom:16px">
-        <div class="top">
-          <div class="name">Drifts (${drifts.length})</div>
-          <span class="pill ${drifts[drifts.length - 1].diff > 0 ? "staging" : "direct"}">
-            ${drifts[drifts.length - 1].diff > 0 ? "+" : ""}${drifts[drifts.length - 1].diff}
-          </span>
-        </div>
-        ${drifts.slice(-20).reverse().map(dr => {
-          const color = dr.diff > 0 ? "var(--warn-soft)" : "var(--ok-soft)";
-          return `
-          <div style="display:flex;justify-content:space-between;gap:8px;
-                      padding:6px 10px;background:var(--panel2);
-                      border-radius:6px;margin-bottom:4px;font-size:0.78rem">
-            <span style="color:${color};font-weight:700">
-              ${dr.diff > 0 ? "+" : ""}${dr.diff}
-            </span>
-            <span style="color:var(--muted);font-size:0.72rem;text-align:right">
-              ${esc(fmtDate(dr.from))}<br>→ ${esc(fmtDate(dr.to))}
-            </span>
-            <span style="color:var(--muted-2);font-size:0.72rem">
-              ${dr.before} → ${dr.after}
-            </span>
-          </div>`;
-        }).join("")}
-      </div>
+      <h2 class="section-title" style="margin-top:16px">
+        🕒 Run history
+        <small>${rows.length} snapshot(s) · newest first</small>
+      </h2>
+      ${cardsHtml}
+      ${tableHtml}
     `;
 
   } catch (e) {

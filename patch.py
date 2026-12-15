@@ -1,18 +1,11 @@
 #!/usr/bin/env python3
 """
-patch.py — Run history: drop Source column, drop first-row delta, filter bad rows.
+patch.py — Run history table (no Source, no first-row delta, filter bad rows)
+           + fix unresolvedLosses ReferenceError in loss-events block.
 
-What it changes
----------------
-templates/index.html — inside loadMonitor(), rewrites the Run-history table:
-
-  • removes the "Source" column and "source" field in mobile cards
-  • removes the "Δ vs prev" for the OLDEST row (dash instead of +N)
-  • filters out suspicious rows from pending_totals where pending > 3x the
-    median of recent rows (catches the 15048 anomaly); those rows are
-    logged to console as "skipped: suspicious row" but not shown
-
-Card row (Pending now / Last snapshot / Drift vs prev run) stays the same.
+Works against the current templates/index.html that has:
+  "// ---- Drifts list (no chart header) ----"
+  and references ${unresolvedLosses} without defining it.
 
 Usage
 -----
@@ -42,8 +35,27 @@ def fail(m):
     sys.exit(1)
 
 
-START = "    // ---- Run history table (every snapshot, newest first) ----"
-END   = "  } catch (e) {"
+# ------------------------------------------------------------------
+# Part A — fix unresolvedLosses bug in the loss-events block
+# ------------------------------------------------------------------
+OLD_LOSS_HEADER = '''      $("monitor-losses").innerHTML = `
+        <h2 class="section-title" style="margin-top:16px">
+          ⚠️ Unexplained loss events
+          <small>${lossRows.length} event(s), ${unresolvedLosses} unresolved</small>
+        </h2>'''
+
+NEW_LOSS_HEADER = '''      $("monitor-losses").innerHTML = `
+        <h2 class="section-title" style="margin-top:16px">
+          ⚠️ Unexplained loss events
+          <small>${lossRows.length} event(s), ${lossRows.filter(l => !l.resolved).length} unresolved</small>
+        </h2>'''
+
+
+# ------------------------------------------------------------------
+# Part B — replace the drifts-list block with the Run-history table
+# ------------------------------------------------------------------
+START = "    // ---- Drifts list (no chart header) ----"
+END   = "  } catch (e) {\n    $(\"monitor-body\").innerHTML ="
 
 NEW_BLOCK = r'''    // ---- Run history table (every snapshot, newest first) ----
     if (!pts.length) {
@@ -75,8 +87,6 @@ NEW_BLOCK = r'''    // ---- Run history table (every snapshot, newest first) ---
 
     const cleanPts = filterSuspicious(pts);
 
-    // Build rows with delta vs previous run (previous = chronologically before).
-    // Reverse at the end so display is newest-first.
     const rows = cleanPts.map((p, i) => {
       const prev = i > 0 ? cleanPts[i - 1] : null;
       const delta = prev ? p.pending - prev.pending : null;
@@ -86,7 +96,7 @@ NEW_BLOCK = r'''    // ---- Run history table (every snapshot, newest first) ---
         niches: p.niches,
         delta,
       };
-    }).reverse();
+    }).reverse();   // newest first
 
     function deltaCell(d) {
       if (d == null) return `<span style="color:var(--muted-2)">—</span>`;
@@ -161,48 +171,71 @@ NEW_BLOCK = r'''    // ---- Run history table (every snapshot, newest first) ---
       ${cardsHtml}
       ${tableHtml}
     `;
+
 '''
 
 
 def main():
     print("=" * 60)
-    print("🔧  patch.py — Run history: no Source, no first-row delta, filter bad rows")
+    print("🔧  patch.py — Run history table + loss-events bug fix")
     print("=" * 60)
 
     if not os.path.exists(INDEX_HTML):
         fail(f"Not found: {INDEX_HTML}")
 
     html = read(INDEX_HTML)
+    changes = 0
 
-    if "skipped suspicious snapshot row" in html and "cleanPts" in html:
-        ok("Already patched — nothing to do")
-        return
+    # --- Part A: fix unresolvedLosses bug ---
+    if OLD_LOSS_HEADER in html:
+        html = html.replace(OLD_LOSS_HEADER, NEW_LOSS_HEADER, 1)
+        ok("fixed unresolvedLosses ReferenceError in loss-events block")
+        changes += 1
+    elif "lossRows.filter(l => !l.resolved).length" in html:
+        ok("loss-events block already fixed — skipping")
+    else:
+        # Not present (maybe already fixed, or loss block missing) — not fatal
+        ok("loss-events block not matched — skipping fix (may already be OK)")
 
-    if START not in html:
-        fail(f"Could not find anchor: {START!r}")
+    # --- Part B: replace drifts-list with Run history table ---
+    if "🕒 Run history" in html and "filterSuspicious" in html:
+        ok("Run history already present — skipping")
+    else:
+        if START not in html:
+            fail(
+                "Could not find anchor:\n  " + START + "\n"
+                "Please confirm templates/index.html contains the Drifts list block."
+            )
 
-    start = html.find(START)
-    end = html.find(END, start)
-    if end == -1:
-        fail(f"Could not find end anchor: {END!r}")
+        start = html.find(START)
+        end = html.find(END, start)
+        if end == -1:
+            fail(
+                "Could not find end anchor:\n  " + END + "\n"
+                "Look for: `  } catch (e) {` followed by `$(\"monitor-body\").innerHTML =`"
+            )
 
-    new_html = html[:start] + NEW_BLOCK + "\n" + html[end:]
-    write(INDEX_HTML, new_html)
-    ok("replaced run-history block: no Source, no first-row delta, filter bad rows")
+        html = html[:start] + NEW_BLOCK + html[end:]
+        ok("replaced drifts-list with Run-history table")
+        changes += 1
 
-    print("=" * 60)
-    print("✅  Done.")
-    print()
-    print("Next:")
-    print("  1. git add templates/index.html && git commit && git push")
-    print("  2. Vercel Ready → hard reload")
-    print("  3. Table now shows:")
-    print("       Run at | Relative | Pending total | Δ vs prev | Niches")
-    print("  4. No 'Source' column anywhere.")
-    print("  5. Oldest row shows '—' in Δ vs prev (nothing earlier to compare).")
-    print("  6. The 15048 row is filtered out (shown in console as warning),")
-    print("     so the top row is now the 3015 @ 16:00 run.")
-    print("=" * 60)
+    if changes == 0:
+        ok("Nothing to do — file already patched")
+    else:
+        write(INDEX_HTML, html)
+        print("=" * 60)
+        print(f"✅  Done. {changes} change(s) applied.")
+        print()
+        print("Next:")
+        print("  1. git add templates/index.html")
+        print("  2. git commit -m 'Run history table + fix loss events bug'")
+        print("  3. git push origin main")
+        print("  4. Vercel Ready → hard reload (Ctrl+Shift+R)")
+        print("  5. Pending tab now shows:")
+        print("       Cards: Pending now | Last snapshot (rel time) | Drift vs prev run")
+        print("       Table: Run at | Relative | Pending total | Δ vs prev | Niches")
+        print("     (no Source column, oldest row shows '—' delta, 15048 row filtered out)")
+        print("=" * 60)
 
 
 if __name__ == "__main__":
