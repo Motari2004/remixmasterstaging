@@ -1038,6 +1038,7 @@
     <button data-nav="zernio" role="tab">🎬 Zernio</button>
     <button data-nav="accounts" role="tab">📇 Accounts</button>
     <button data-nav="log" role="tab">📜 Sent Log</button>
+    <button data-nav="monitor" role="tab">📈 Pending</button>
   </nav>
 
   <!-- =================== BUFFER DASHBOARD =================== -->
@@ -1094,6 +1095,24 @@
   <section id="view-log" class="view">
     <h2 class="section-title">Recent Buffer sends</h2>
     <div id="log-body"></div>
+  </section>
+
+  <!-- =================== PENDING MONITOR =================== -->
+  <section id="view-monitor" class="view">
+    <div class="zernio-header">
+      <div class="zernio-title">
+        📈 Pending over time
+        <span class="badge">hourly</span>
+      </div>
+      <div class="zernio-actions">
+        <select id="monitor-hours" class="btn" style="min-height:36px">
+          <option value="24">Last 24h</option>
+          <option value="48">Last 48h</option>
+          <option value="168" selected>Last 7d</option>
+        </select>
+      </div>
+    </div>
+    <div id="monitor-body"></div>
   </section>
 
 </div>
@@ -1203,6 +1222,7 @@ document.querySelectorAll("[data-nav]").forEach(b => {
     if (t === "zernio") loadZernio(false);
     if (t === "accounts") loadAccounts();
     if (t === "log") loadLog();
+    if (t === "monitor") loadMonitor();
   });
 });
 
@@ -1952,6 +1972,112 @@ document.addEventListener("click", (e) => {
 // -----------------------------------------------------
 // Start
 // -----------------------------------------------------
+
+// -----------------------------------------------------
+// PENDING MONITOR
+// -----------------------------------------------------
+async function loadMonitor() {
+  const hours = ($("monitor-hours") || {}).value || 168;
+  $("monitor-body").innerHTML = `<div class="empty">Loading…</div>`;
+  try {
+    const r = await fetch(`/api/monitor/pending-hourly?hours=${hours}`);
+    const d = await r.json();
+    if (!d.success) throw new Error(d.error || "failed");
+    const rows = d.rows || [];
+
+    if (!rows.length) {
+      $("monitor-body").innerHTML =
+        `<div class="empty">No hourly readings yet. Cron writes one per hour.</div>`;
+      return;
+    }
+
+    const byNiche = {};
+    rows.forEach(r => {
+      (byNiche[r.niche] = byNiche[r.niche] || []).push(r);
+    });
+
+    $("monitor-body").innerHTML = Object.entries(byNiche).map(([niche, pts]) => {
+      const max = Math.max(1, ...pts.map(p => p.pending || 0));
+      const w = 600, h = 90, pad = 6;
+      const step = pts.length > 1 ? (w - pad * 2) / (pts.length - 1) : 0;
+
+      const path = pts.map((p, i) => {
+        const x = pad + i * step;
+        const y = h - pad - ((p.pending || 0) / max) * (h - pad * 2);
+        return `${i === 0 ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)}`;
+      }).join(" ");
+
+      const drops = [];
+      for (let i = 1; i < pts.length; i++) {
+        const diff = (pts[i - 1].pending || 0) - (pts[i].pending || 0);
+        if (diff > 0) drops.push({
+          from: pts[i - 1].captured_at,
+          to:   pts[i].captured_at,
+          before: pts[i - 1].pending,
+          after:  pts[i].pending,
+          diff,
+        });
+      }
+
+      const first = pts[0], last = pts[pts.length - 1];
+
+      return `
+        <div class="card" style="margin-bottom:16px">
+          <div class="top">
+            <div class="name">${esc(niche)}</div>
+            <span class="pill ${last.pending > 0 ? "staging" : "direct"}">
+              ${last.pending} pending now
+            </span>
+          </div>
+
+          <svg viewBox="0 0 ${w} ${h}" style="width:100%;height:90px;display:block">
+            <path d="${path}" fill="none" stroke="var(--accent2)" stroke-width="2"/>
+            ${pts.map((p, i) => {
+              const x = pad + i * step;
+              const y = h - pad - ((p.pending || 0) / max) * (h - pad * 2);
+              return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="2.5"
+                        fill="var(--accent2)"><title>${esc(fmtDate(p.captured_at))}: ${p.pending}</title></circle>`;
+            }).join("")}
+          </svg>
+
+          <div style="display:flex;justify-content:space-between;color:var(--muted);
+                      font-size:0.7rem;margin-top:4px">
+            <span>${esc(fmtDate(first.captured_at))}</span>
+            <span>max ${max}</span>
+            <span>${esc(fmtDate(last.captured_at))}</span>
+          </div>
+
+          ${drops.length ? `
+            <div style="margin-top:12px">
+              <div style="font-size:0.68rem;font-weight:700;text-transform:uppercase;
+                          letter-spacing:0.7px;color:var(--muted);margin-bottom:6px">
+                Drops detected
+              </div>
+              ${drops.map(dr => `
+                <div style="display:flex;justify-content:space-between;gap:8px;
+                            padding:6px 10px;background:var(--panel2);
+                            border-radius:6px;margin-bottom:4px;font-size:0.78rem">
+                  <span style="color:var(--danger-soft);font-weight:700">−${dr.diff}</span>
+                  <span style="color:var(--muted);font-size:0.72rem;text-align:right">
+                    ${esc(fmtDate(dr.from))}<br>→ ${esc(fmtDate(dr.to))}
+                  </span>
+                  <span style="color:var(--muted-2);font-size:0.72rem">
+                    ${dr.before} → ${dr.after}
+                  </span>
+                </div>`).join("")}
+            </div>` : ""}
+        </div>`;
+    }).join("");
+  } catch (e) {
+    $("monitor-body").innerHTML =
+      `<div class="empty err">Error: ${esc(e.message)}</div>`;
+  }
+}
+
+document.addEventListener("change", (e) => {
+  if (e.target && e.target.id === "monitor-hours") loadMonitor();
+});
+
 loadDashboard();
 </script>
 </body>
