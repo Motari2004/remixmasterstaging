@@ -906,6 +906,39 @@ def api_snapshot_history():
     return jsonify(success=True, niche=niche, rows=rows)
 
 
+@app.route("/api/snapshot/total-history")
+def api_snapshot_total_history():
+    """
+    Aggregate pending count across ALL niches per snapshot hour.
+    Returns oldest-first series for the overall trend chart.
+
+    Query params:
+      ?hours=N   (default 168)
+    """
+    hours = int(request.args.get("hours", 168))
+    try:
+        with conn().cursor() as cur:
+            cur.execute("""
+                WITH buckets AS (
+                    SELECT
+                        date_trunc('hour', taken_at) AS bucket,
+                        SUM(pending_count) AS pending
+                      FROM staging_snapshots
+                     WHERE taken_at >= NOW() - (%s || ' hours')::interval
+                     GROUP BY 1
+                     ORDER BY 1
+                )
+                SELECT bucket AS taken_at, pending
+                  FROM buckets
+                 ORDER BY bucket ASC
+            """, (hours,))
+            rows = cur.fetchall()
+        return jsonify(success=True, hours=hours, rows=rows)
+    except Exception as e:
+        return jsonify(success=False, error=str(e)), 500
+
+
+
 @app.route("/api/snapshot/loss-events")
 def api_loss_events():
     """
