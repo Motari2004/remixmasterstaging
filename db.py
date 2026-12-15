@@ -7,7 +7,6 @@ DB_URL resolution:
 """
 import os
 import threading
-from datetime import datetime, timezone
 
 try:
     import psycopg
@@ -251,78 +250,3 @@ def set_niche_mode(niche, mode):
 def mark_last_drain(niche):
     with get_conn().cursor() as cur:
         cur.execute("UPDATE niche_state SET last_drain = NOW() WHERE niche = %s", (niche,))
-
-
-# ------------------------------------------------------------------
-# Hourly pending snapshots
-# ------------------------------------------------------------------
-def ensure_pending_hourly_table():
-    with get_conn().cursor() as cur:
-        cur.execute("""
-            CREATE TABLE IF NOT EXISTS pending_hourly (
-                id          BIGSERIAL PRIMARY KEY,
-                captured_at TIMESTAMPTZ NOT NULL,
-                niche       TEXT NOT NULL,
-                pending     INT NOT NULL,
-                UNIQUE (captured_at, niche)
-            )
-        """)
-        cur.execute("""
-            CREATE INDEX IF NOT EXISTS idx_pending_hourly_niche
-              ON pending_hourly (niche, captured_at DESC)
-        """)
-
-
-def record_pending_hourly(now=None):
-    """
-    Read current pending count per Buffer niche from staged_posts
-    and persist one row per niche for this hour.
-    Idempotent � re-running in the same hour updates the same row.
-    """
-    ensure_pending_hourly_table()
-
-    if now is None:
-        now = datetime.now(timezone.utc).replace(
-            minute=0, second=0, microsecond=0
-        )
-
-    niches = get_buffer_niches()
-    saved = []
-    with get_conn().cursor() as cur:
-        for key in niches:
-            cur.execute("""
-                SELECT COUNT(*) AS n
-                  FROM staged_posts
-                 WHERE niche=%s AND status='pending'
-            """, (key,))
-            pending = cur.fetchone()["n"]
-            cur.execute("""
-                INSERT INTO pending_hourly (captured_at, niche, pending)
-                VALUES (%s, %s, %s)
-                ON CONFLICT (captured_at, niche) DO UPDATE
-                  SET pending = EXCLUDED.pending
-            """, (now, key, pending))
-            saved.append({"niche": key, "pending": pending})
-    return {"captured_at": now.isoformat(), "rows": saved}
-
-
-def q_pending_hourly(niche=None, hours=168):
-    """Return hourly pending readings, oldest first."""
-    ensure_pending_hourly_table()
-    with get_conn().cursor() as cur:
-        if niche:
-            cur.execute("""
-                SELECT captured_at, niche, pending
-                  FROM pending_hourly
-                 WHERE niche=%s
-                   AND captured_at >= NOW() - (%s || ' hours')::interval
-                 ORDER BY captured_at ASC
-            """, (niche, hours))
-        else:
-            cur.execute("""
-                SELECT captured_at, niche, pending
-                  FROM pending_hourly
-                 WHERE captured_at >= NOW() - (%s || ' hours')::interval
-                 ORDER BY niche, captured_at ASC
-            """, (hours,))
-        return cur.fetchall()
