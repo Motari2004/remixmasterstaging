@@ -1004,6 +1004,46 @@
       "channel_link": "",
       "email": "",
       "title_suffix": ""
+    },
+    "funnyreels": {
+      "label": "Funny Reels",
+      "publisher": "buffer",
+      "platform": "facebook",
+      "buffer_api_key": "2vTXpLzsaclTV12ffsIXsTnhNDrd7gDVwgsxeuSxZUU",
+      "buffer_channel_id": "6b1fce8cce80d47a49ae1fe9",
+      "channel_link": "",
+      "email": "",
+      "title_suffix": ""
+    },
+    "racingmode": {
+      "label": "Racing Mode",
+      "publisher": "buffer",
+      "platform": "facebook",
+      "buffer_api_key": "47pbXeWcrFu2Fj8iFVT2XDupPMUgU5xhBsa2neCTb3H",
+      "buffer_channel_id": "6b1fe45bce80d47a49af2910",
+      "channel_link": "",
+      "email": "",
+      "title_suffix": ""
+    },
+    "chesslab": {
+      "label": "Chess Lab",
+      "publisher": "buffer",
+      "platform": "facebook",
+      "buffer_api_key": "47pbXeWcrFu2Fj8iFVT2XDupPMUgU5xhBsa2neCTb3H",
+      "buffer_channel_id": "6b1feb66ce80d47a49afa265",
+      "channel_link": "",
+      "email": "",
+      "title_suffix": ""
+    },
+    "cillianmurphyclips": {
+      "label": "Cillian Murphy Clips",
+      "publisher": "buffer",
+      "platform": "facebook",
+      "buffer_api_key": "47pbXeWcrFu2Fj8iFVT2XDupPMUgU5xhBsa2neCTb3H",
+      "buffer_channel_id": "6b20dcfbb77058c040cc2f9c",
+      "channel_link": "",
+      "email": "",
+      "title_suffix": ""
     }
   },
   "NEON_DATABASE_URL": "postgresql://neondb_owner:npg_tz5RNSrwo4cC@ep-curly-wildflower-b4gd5p85-pooler.c-6.us-east-2.aws.neon.tech/neondb?sslmode=require&channel_binding=require",
@@ -1222,6 +1262,18 @@
     ],
     "fireworkart": [
       "fireworkart"
+    ],
+    "funnyreels": [
+      "funnyreels"
+    ],
+    "racingmode": [
+      "racingmode"
+    ],
+    "chesslab": [
+      "chesslab"
+    ],
+    "cillianmurphyclips": [
+      "cillianmurphyclips"
     ]
   }
 }
