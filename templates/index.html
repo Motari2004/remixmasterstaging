@@ -2147,87 +2147,62 @@ async function loadMonitor() {
       });
     }
 
-    // ---- Aggregate trend chart ----
+    // ---- Drifts list (no chart header) ----
     if (!pts.length) {
       $("monitor-body").innerHTML =
-        `<div class="empty">No snapshots yet. Click <b>📸 Snapshot now</b> or wait for the hourly cron to record the first point.</div>`;
+        `<div class="empty">No snapshots yet. Click <b>📸 Snapshot now</b> or wait for the hourly cron.</div>`;
       return;
     }
 
-    const max = Math.max(1, ...pts.map(p => p.pending || 0));
-    const w = 600, h = 140, pad = 10;
-    const step = pts.length > 1 ? (w - pad * 2) / (pts.length - 1) : 0;
-
-    const path = pts.map((p, i) => {
-      const x = pad + i * step;
-      const y = h - pad - ((p.pending || 0) / max) * (h - pad * 2);
-      return `${i === 0 ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)}`;
-    }).join(" ");
-
-    // unexplained drops between consecutive hourly buckets
-    const drops = [];
+    // Compute drifts between consecutive snapshot runs
+    const drifts = [];
     for (let i = 1; i < pts.length; i++) {
-      const diff = (pts[i - 1].pending || 0) - (pts[i].pending || 0);
-      if (diff > 0) {
-        drops.push({
+      const diff = pts[i].pending - pts[i - 1].pending;
+      if (diff !== 0) {
+        drifts.push({
           from: pts[i - 1].t,
-          to:   pts[i].t,
+          to: pts[i].t,
           before: pts[i - 1].pending,
-          after:  pts[i].pending,
+          after: pts[i].pending,
           diff,
         });
       }
     }
 
-    const first = pts[0], last = pts[pts.length - 1];
+    if (!drifts.length) {
+      $("monitor-body").innerHTML =
+        `<div class="empty">${pts.length} snapshot(s) recorded · no drift between runs yet.</div>`;
+      return;
+    }
 
     $("monitor-body").innerHTML = `
       <div class="card" style="margin-bottom:16px">
         <div class="top">
-          <div class="name">📈 Total pending — all niches</div>
-          <span class="pill ${last.pending > 0 ? "staging" : "direct"}">
-            ${last.pending} pending now
+          <div class="name">Drifts (${drifts.length})</div>
+          <span class="pill ${drifts[drifts.length - 1].diff > 0 ? "staging" : "direct"}">
+            ${drifts[drifts.length - 1].diff > 0 ? "+" : ""}${drifts[drifts.length - 1].diff}
           </span>
         </div>
-
-        <svg viewBox="0 0 ${w} ${h}" style="width:100%;height:140px;display:block">
-          <path d="${path}" fill="none" stroke="var(--accent2)" stroke-width="2"/>
-          ${pts.map((p, i) => {
-            const x = pad + i * step;
-            const y = h - pad - ((p.pending || 0) / max) * (h - pad * 2);
-            return `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="2.5"
-                      fill="var(--accent2)"><title>${esc(fmtDate(p.t))}: ${p.pending} pending</title></circle>`;
-          }).join("")}
-        </svg>
-
-        <div style="display:flex;justify-content:space-between;color:var(--muted);
-                    font-size:0.7rem;margin-top:4px">
-          <span>${esc(fmtDate(first.t))}</span>
-          <span>max ${max}</span>
-          <span>${esc(fmtDate(last.t))}</span>
-        </div>
-
-        ${drops.length ? `
-          <div style="margin-top:12px">
-            <div style="font-size:0.68rem;font-weight:700;text-transform:uppercase;
-                        letter-spacing:0.7px;color:var(--muted);margin-bottom:6px">
-              Drops in window
-            </div>
-            ${drops.map(dr => `
-              <div style="display:flex;justify-content:space-between;gap:8px;
-                          padding:6px 10px;background:var(--panel2);
-                          border-radius:6px;margin-bottom:4px;font-size:0.78rem">
-                <span style="color:var(--danger-soft);font-weight:700">−${dr.diff}</span>
-                <span style="color:var(--muted);font-size:0.72rem;text-align:right">
-                  ${esc(fmtDate(dr.from))}<br>→ ${esc(fmtDate(dr.to))}
-                </span>
-                <span style="color:var(--muted-2);font-size:0.72rem">
-                  ${dr.before} → ${dr.after}
-                </span>
-              </div>`).join("")}
-          </div>` : ""}
+        ${drifts.slice(-20).reverse().map(dr => {
+          const color = dr.diff > 0 ? "var(--warn-soft)" : "var(--ok-soft)";
+          return `
+          <div style="display:flex;justify-content:space-between;gap:8px;
+                      padding:6px 10px;background:var(--panel2);
+                      border-radius:6px;margin-bottom:4px;font-size:0.78rem">
+            <span style="color:${color};font-weight:700">
+              ${dr.diff > 0 ? "+" : ""}${dr.diff}
+            </span>
+            <span style="color:var(--muted);font-size:0.72rem;text-align:right">
+              ${esc(fmtDate(dr.from))}<br>→ ${esc(fmtDate(dr.to))}
+            </span>
+            <span style="color:var(--muted-2);font-size:0.72rem">
+              ${dr.before} → ${dr.after}
+            </span>
+          </div>`;
+        }).join("")}
       </div>
     `;
+
   } catch (e) {
     $("monitor-body").innerHTML =
       `<div class="empty err">Error: ${esc(e.message)}</div>`;
