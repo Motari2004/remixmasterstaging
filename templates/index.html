@@ -2029,10 +2029,34 @@ async function loadMonitor() {
       pending: r.pending,
     }));
 
+    // Filter out clearly-buggy rows BEFORE using them for cards/deltas:
+    // if a point's pending is more than 3x the median of the rest, it's
+    // almost certainly a bad sum from an earlier code path
+    // (e.g. 15048 when everything else is ~3000).
+    function filterSuspicious(points) {
+      if (points.length < 3) return points;
+      const sorted = points.map(p => p.pending).slice().sort((a, b) => a - b);
+      const median = sorted[Math.floor(sorted.length / 2)];
+      if (!median) return points;
+      const threshold = median * 3;
+      const kept = [];
+      for (const p of points) {
+        if (p.pending > threshold) {
+          console.warn("⚠️ skipped suspicious snapshot row:",
+            p.t, "pending=", p.pending, "median=", median);
+        } else {
+          kept.push(p);
+        }
+      }
+      return kept.length ? kept : points;
+    }
+
+    const cleanPts = filterSuspicious(pts);
+
     // ---- Summary cards ----
     const totalPendingNow = summaryRows.reduce((s, r) => s + (r.pending || 0), 0);
-    const latestPt = pts.length ? pts[pts.length - 1] : null;
-    const prevPt   = pts.length >= 2 ? pts[pts.length - 2] : null;
+    const latestPt = cleanPts.length ? cleanPts[cleanPts.length - 1] : null;
+    const prevPt   = cleanPts.length >= 2 ? cleanPts[cleanPts.length - 2] : null;
 
     // Relative time helper: "just now", "5 min ago", "1h 5m ago", "2d 3h ago"
     function relTime(iso) {
@@ -2145,34 +2169,11 @@ async function loadMonitor() {
     }
 
     // ---- Run history table (every snapshot, newest first) ----
-    if (!pts.length) {
+    if (!cleanPts.length) {
       $("monitor-body").innerHTML =
         `<div class="empty">No snapshots yet. Click <b>📸 Snapshot now</b> or wait for the hourly cron.</div>`;
       return;
     }
-
-    // Filter out clearly-buggy rows: if a point's pending is more than
-    // 3x the median of the rest, it's almost certainly a bad sum from
-    // an earlier code path (e.g. 15048 when everything else is ~3000).
-    function filterSuspicious(points) {
-      if (points.length < 3) return points;
-      const sorted = points.map(p => p.pending).slice().sort((a, b) => a - b);
-      const median = sorted[Math.floor(sorted.length / 2)];
-      if (!median) return points;
-      const threshold = median * 3;
-      const kept = [];
-      for (const p of points) {
-        if (p.pending > threshold) {
-          console.warn("⚠️ skipped suspicious snapshot row:",
-            p.t, "pending=", p.pending, "median=", median);
-        } else {
-          kept.push(p);
-        }
-      }
-      return kept.length ? kept : points;
-    }
-
-    const cleanPts = filterSuspicious(pts);
 
     const rows = cleanPts.map((p, i) => {
       const prev = i > 0 ? cleanPts[i - 1] : null;
