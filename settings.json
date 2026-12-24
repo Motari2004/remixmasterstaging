@@ -1074,6 +1074,136 @@
       "channel_link": "",
       "email": "",
       "title_suffix": ""
+    },
+    "unofficialbrucelee": {
+      "label": "Unofficial Bruce Lee",
+      "publisher": "buffer",
+      "platform": "facebook",
+      "buffer_api_key": "G7o4FiiKSGfIWRXRcy_yWVqQofCYkvkLboiWD0a0U0U",
+      "buffer_channel_id": "6b217202b77058c040d413b8",
+      "channel_link": "",
+      "email": "",
+      "title_suffix": ""
+    },
+    "boxingarchive": {
+      "label": "Boxing Archive",
+      "publisher": "buffer",
+      "platform": "facebook",
+      "buffer_api_key": "nDqPdD-HA_K_RjHOsdjeetdaEJOKs_pY839DwIXoaUR",
+      "buffer_channel_id": "6b223945b77058c040e19686",
+      "channel_link": "",
+      "email": "",
+      "title_suffix": ""
+    },
+    "kungfumasters": {
+      "label": "Kung Fu Masters",
+      "publisher": "buffer",
+      "platform": "facebook",
+      "buffer_api_key": "uKoCdpupt1TmgIkcBDuw2Opou4leBpwWTl6BkNLnCNx",
+      "buffer_channel_id": "6b2244cfb77058c040e1f8d6",
+      "channel_link": "",
+      "email": "",
+      "title_suffix": ""
+    },
+    "luxurymindset": {
+      "label": "Luxury Mindset",
+      "publisher": "buffer",
+      "platform": "facebook",
+      "buffer_api_key": "uKoCdpupt1TmgIkcBDuw2Opou4leBpwWTl6BkNLnCNx",
+      "buffer_channel_id": "6b2529c8b77058c0400eeb81",
+      "channel_link": "",
+      "email": "",
+      "title_suffix": ""
+    },
+    "virallab": {
+      "label": "ViralLab",
+      "publisher": "buffer",
+      "platform": "facebook",
+      "buffer_api_key": "uKoCdpupt1TmgIkcBDuw2Opou4leBpwWTl6BkNLnCNx",
+      "buffer_channel_id": "6b2a991a01be4a856cb379d7",
+      "channel_link": "",
+      "email": "",
+      "title_suffix": ""
+    },
+    "titanx": {
+      "label": "TitanX",
+      "publisher": "buffer",
+      "platform": "facebook",
+      "buffer_api_key": "6-H9EIpdTKShOaohGF1ZuHQXAoSQ0Hbbw1VpelZwhiC",
+      "buffer_channel_id": "6b2c095f01be4a856ccbfc5b",
+      "channel_link": "",
+      "email": "",
+      "title_suffix": ""
+    },
+    "dropshippingtools": {
+      "label": "Dropshipping Tools",
+      "publisher": "buffer",
+      "platform": "facebook",
+      "buffer_api_key": "6-H9EIpdTKShOaohGF1ZuHQXAoSQ0Hbbw1VpelZwhiC",
+      "buffer_channel_id": "6b2c123801be4a856cccbc23",
+      "channel_link": "",
+      "email": "",
+      "title_suffix": ""
+    },
+    "dollarparadox": {
+      "label": "Dollar Paradox",
+      "publisher": "buffer",
+      "platform": "facebook",
+      "buffer_api_key": "6-H9EIpdTKShOaohGF1ZuHQXAoSQ0Hbbw1VpelZwhiC",
+      "buffer_channel_id": "6b2c17a401be4a856ccd4bbd",
+      "channel_link": "",
+      "email": "",
+      "title_suffix": ""
+    },
+    "villainpsychology": {
+      "label": "Villain Psychology",
+      "publisher": "buffer",
+      "platform": "facebook",
+      "buffer_api_key": "0OQAwso1_-eXb7sALRp-p9zF5DPfKjmab25jgFftdm3",
+      "buffer_channel_id": "6b2c1d4b01be4a856cce146f",
+      "channel_link": "",
+      "email": "",
+      "title_suffix": ""
+    },
+    "meowfu": {
+      "label": "Meow Fu",
+      "publisher": "buffer",
+      "platform": "facebook",
+      "buffer_api_key": "0OQAwso1_-eXb7sALRp-p9zF5DPfKjmab25jgFftdm3",
+      "buffer_channel_id": "6b2cdb5b01be4a856cda7dfa",
+      "channel_link": "",
+      "email": "",
+      "title_suffix": ""
+    },
+    "frenchielife": {
+      "label": "Frenchie Life",
+      "publisher": "buffer",
+      "platform": "facebook",
+      "buffer_api_key": "0OQAwso1_-eXb7sALRp-p9zF5DPfKjmab25jgFftdm3",
+      "buffer_channel_id": "6b2ce3c901be4a856cdaf244",
+      "channel_link": "",
+      "email": "",
+      "title_suffix": ""
+    },
+    "irisvale": {
+      "label": "Iris Vale",
+      "publisher": "buffer",
+      "platform": "facebook",
+      "buffer_api_key": "2cv-Ct7Nt0pS3PBzwlz52a11UE5zXBORWCsJysrlF-R",
+      "buffer_channel_id": "6b2d641a01be4a856ce2ee76",
+      "channel_link": "",
+      "email": "",
+      "title_suffix": ""
+    },
+    "odysseyrealm": {
+      "label": "Odyssey Realm",
+      "publisher": "buffer",
+      "platform": "facebook",
+      "buffer_api_key": "2cv-Ct7Nt0pS3PBzwlz52a11UE5zXBORWCsJysrlF-R",
+      "buffer_channel_id": "6b2d6b2601be4a856ce3a3e5",
+      "channel_link": "",
+      "email": "",
+      "title_suffix": ""
     }
   },
   "NEON_DATABASE_URL": "postgresql://neondb_owner:npg_tz5RNSrwo4cC@ep-curly-wildflower-b4gd5p85-pooler.c-6.us-east-2.aws.neon.tech/neondb?sslmode=require&channel_binding=require",
@@ -1313,6 +1443,45 @@
     ],
     "innerpeace": [
       "innerpeace"
+    ],
+    "unofficialbrucelee": [
+      "unofficialbrucelee"
+    ],
+    "boxingarchive": [
+      "boxingarchive"
+    ],
+    "kungfumasters": [
+      "kungfumasters"
+    ],
+    "luxurymindset": [
+      "luxurymindset"
+    ],
+    "virallab": [
+      "virallab"
+    ],
+    "titanx": [
+      "titanx"
+    ],
+    "dropshippingtools": [
+      "dropshippingtools"
+    ],
+    "dollarparadox": [
+      "dollarparadox"
+    ],
+    "villainpsychology": [
+      "villainpsychology"
+    ],
+    "meowfu": [
+      "meowfu"
+    ],
+    "frenchielife": [
+      "frenchielife"
+    ],
+    "irisvale": [
+      "irisvale"
+    ],
+    "odysseyrealm": [
+      "odysseyrealm"
     ]
   }
 }
