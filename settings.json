@@ -1204,6 +1204,56 @@
       "channel_link": "",
       "email": "",
       "title_suffix": ""
+    },
+    "megascalebattles": {
+      "label": "MegaScale Battles",
+      "publisher": "buffer",
+      "platform": "facebook",
+      "buffer_api_key": "2cv-Ct7Nt0pS3PBzwlz52a11UE5zXBORWCsJysrlF-R",
+      "buffer_channel_id": "6b2d8ece01be4a856ce62d60",
+      "channel_link": "",
+      "email": "",
+      "title_suffix": ""
+    },
+    "ghettoyouthsmusic": {
+      "label": "Ghetto Youths Music",
+      "publisher": "buffer",
+      "platform": "facebook",
+      "buffer_api_key": "o9sCfhF2wh5nEH5Om9w3l4qJ8wzLmNqrF8lqpvaQ4p5",
+      "buffer_channel_id": "6b2e736801be4a856cf36fd8",
+      "channel_link": "",
+      "email": "",
+      "title_suffix": ""
+    },
+    "heartwhisper": {
+      "label": "Heart Whisper",
+      "publisher": "buffer",
+      "platform": "facebook",
+      "buffer_api_key": "o9sCfhF2wh5nEH5Om9w3l4qJ8wzLmNqrF8lqpvaQ4p5",
+      "buffer_channel_id": "6b2e7c9201be4a856cf406df",
+      "channel_link": "",
+      "email": "",
+      "title_suffix": ""
+    },
+    "goldhunter": {
+      "label": "Gold Hunter",
+      "publisher": "buffer",
+      "platform": "facebook",
+      "buffer_api_key": "0UGVekOT_E3ZdDWHas61vXXs0UJbBmaoXPTny3NUQW8",
+      "buffer_channel_id": "6b2e82c601be4a856cf44abd",
+      "channel_link": "",
+      "email": "",
+      "title_suffix": ""
+    },
+    "dreamworld": {
+      "label": "Dream World",
+      "publisher": "buffer",
+      "platform": "facebook",
+      "buffer_api_key": "0UGVekOT_E3ZdDWHas61vXXs0UJbBmaoXPTny3NUQW8",
+      "buffer_channel_id": "6b2e8d9201be4a856cf5154f",
+      "channel_link": "",
+      "email": "",
+      "title_suffix": ""
     }
   },
   "NEON_DATABASE_URL": "postgresql://neondb_owner:npg_tz5RNSrwo4cC@ep-curly-wildflower-b4gd5p85-pooler.c-6.us-east-2.aws.neon.tech/neondb?sslmode=require&channel_binding=require",
@@ -1482,6 +1532,21 @@
     ],
     "odysseyrealm": [
       "odysseyrealm"
+    ],
+    "megascalebattles": [
+      "megascalebattles"
+    ],
+    "ghettoyouthsmusic": [
+      "ghettoyouthsmusic"
+    ],
+    "heartwhisper": [
+      "heartwhisper"
+    ],
+    "goldhunter": [
+      "goldhunter"
+    ],
+    "dreamworld": [
+      "dreamworld"
     ]
   }
 }
