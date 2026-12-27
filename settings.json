@@ -1254,6 +1254,106 @@
       "channel_link": "",
       "email": "",
       "title_suffix": ""
+    },
+    "alienworld": {
+      "label": "Alien World",
+      "publisher": "buffer",
+      "platform": "facebook",
+      "buffer_api_key": "47pbXeWcrFu2Fj8iFVT2XDupPMUgU5xhBsa2neCTb3H",
+      "buffer_channel_id": "6b2ec84a01be4a856cf97816",
+      "channel_link": "",
+      "email": "",
+      "title_suffix": ""
+    },
+    "escapeplan": {
+      "label": "Escape Plan",
+      "publisher": "buffer",
+      "platform": "facebook",
+      "buffer_api_key": "5FBxvbXEsqjWIBNITVSFMeeNONZznp2uvpZYE6ut71O",
+      "buffer_channel_id": "6b2ecca501be4a856cf9c9a4",
+      "channel_link": "",
+      "email": "",
+      "title_suffix": ""
+    },
+    "sigmauniverse": {
+      "label": "Sigma Universe",
+      "publisher": "buffer",
+      "platform": "facebook",
+      "buffer_api_key": "OoAPQJ-H_YekZWdN38ur9zuhWP9Si9h8UCABQU2i7UZ",
+      "buffer_channel_id": "6b2f79d501be4a856c0478d0",
+      "channel_link": "",
+      "email": "",
+      "title_suffix": ""
+    },
+    "primevalplanet": {
+      "label": "Primeval Planet",
+      "publisher": "buffer",
+      "platform": "facebook",
+      "buffer_api_key": "OoAPQJ-H_YekZWdN38ur9zuhWP9Si9h8UCABQU2i7UZ",
+      "buffer_channel_id": "6b2f824f01be4a856c04c361",
+      "channel_link": "",
+      "email": "",
+      "title_suffix": ""
+    },
+    "naturetherapy": {
+      "label": "Nature Therapy",
+      "publisher": "buffer",
+      "platform": "facebook",
+      "buffer_api_key": "PqCHY0gELgKfitVDH4qBZARdm2VAsNRSVHErF_pcML8",
+      "buffer_channel_id": "6b2f85c701be4a856c04fcf0",
+      "channel_link": "",
+      "email": "",
+      "title_suffix": ""
+    },
+    "theinfinitewithin": {
+      "label": "The Infinite Within",
+      "publisher": "buffer",
+      "platform": "facebook",
+      "buffer_api_key": "PqCHY0gELgKfitVDH4qBZARdm2VAsNRSVHErF_pcML8",
+      "buffer_channel_id": "6b2f8cc501be4a856c053fa3",
+      "channel_link": "",
+      "email": "",
+      "title_suffix": ""
+    },
+    "scifiscapes": {
+      "label": "Scifiscapes",
+      "publisher": "buffer",
+      "platform": "facebook",
+      "buffer_api_key": "4mfTHgzHcxEu4ufJL_bJ-zsOsxmfXrXhJD24wSYCcQU",
+      "buffer_channel_id": "6b312554ff36e1dda2fc4414",
+      "channel_link": "",
+      "email": "",
+      "title_suffix": ""
+    },
+    "greatrevolt": {
+      "label": "GreatRevolt",
+      "publisher": "buffer",
+      "platform": "facebook",
+      "buffer_api_key": "4mfTHgzHcxEu4ufJL_bJ-zsOsxmfXrXhJD24wSYCcQU",
+      "buffer_channel_id": "6b312b9aff36e1dda2fcdbec",
+      "channel_link": "",
+      "email": "",
+      "title_suffix": ""
+    },
+    "scifiworlds": {
+      "label": "Sci-Fi Worlds",
+      "publisher": "buffer",
+      "platform": "facebook",
+      "buffer_api_key": "F2_hIX17Utd1a1r8MFZ4WCbGvJ5TDfNa-p0jSPrQDAP",
+      "buffer_channel_id": "6b313e24ff36e1dda2fe25f1",
+      "channel_link": "",
+      "email": "",
+      "title_suffix": ""
+    },
+    "quietforest": {
+      "label": "Quiet Forest",
+      "publisher": "buffer",
+      "platform": "facebook",
+      "buffer_api_key": "F2_hIX17Utd1a1r8MFZ4WCbGvJ5TDfNa-p0jSPrQDAP",
+      "buffer_channel_id": "6b314ad5ff36e1dda2ff1aa7",
+      "channel_link": "",
+      "email": "",
+      "title_suffix": ""
     }
   },
   "NEON_DATABASE_URL": "postgresql://neondb_owner:npg_tz5RNSrwo4cC@ep-curly-wildflower-b4gd5p85-pooler.c-6.us-east-2.aws.neon.tech/neondb?sslmode=require&channel_binding=require",
@@ -1547,6 +1647,36 @@
     ],
     "dreamworld": [
       "dreamworld"
+    ],
+    "alienworld": [
+      "alienworld"
+    ],
+    "escapeplan": [
+      "escapeplan"
+    ],
+    "sigmauniverse": [
+      "sigmauniverse"
+    ],
+    "primevalplanet": [
+      "primevalplanet"
+    ],
+    "naturetherapy": [
+      "naturetherapy"
+    ],
+    "theinfinitewithin": [
+      "theinfinitewithin"
+    ],
+    "scifiscapes": [
+      "scifiscapes"
+    ],
+    "greatrevolt": [
+      "greatrevolt"
+    ],
+    "scifiworlds": [
+      "scifiworlds"
+    ],
+    "quietforest": [
+      "quietforest"
     ]
   }
 }
